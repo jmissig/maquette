@@ -1,0 +1,8 @@
+{
+  "meshes": ["Slope"],
+  "block": {
+    "center": [0, 0], "width": 10, "rotation": 15, "bottom": -2,
+    "colors": {"Meadow": [0.46, 0.415, 0.255]},
+    "edgeColor": [0.32, 0.23, 0.15]
+  }
+}

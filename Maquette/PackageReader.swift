@@ -45,7 +45,7 @@ nonisolated struct Building: Decodable {
         _ = try building.opening.transform()
         var seen = Set<String>()
         for stage in building.stages {
-            guard ["exterior", "shared", "interior"].contains(stage.id),
+            guard ["ground", "exterior", "shared", "interior"].contains(stage.id),
                   seen.insert(stage.id).inserted, stage.file == stage.id + ".glb",
                   stage.meshNodes > 0, stage.sha256.utf8.count == 64,
                   stage.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })

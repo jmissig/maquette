@@ -19,7 +19,8 @@ Work in order within each dependency chain. Each **Review** asks Julian to judge
 
 ## 2. First usable miniature — ground, house, camera
 
-- [ ] Export sky/background, ground and exterior separately, plus what's needed to see through windows. Verify bounds, scale, north, winding, normals, color space and UVs against source. Start with one fixed overcast light rig so material and camera errors are distinguishable.
+- [x] Export optional ground separately from the building and load it at the authored transform. Exercise a cropped site and a building-only fixture.
+- [ ] Add sky/background and review the exterior with everything needed to see through windows. Verify bounds, scale, north, winding, normals, color space and UVs against source. Start with one fixed overcast light rig so material and camera errors are distinguishable.
 - [ ] Attach scene roots at authored transforms. Show a preview or useful loading state, then interactive ground and sky, then the building. No auto-fit on late arrival. Draw on demand, coalesce input, pause when inactive and release resources on close.
 - [ ] Implement orthographic opening pose, orbit around a stable pivot, screen-space pan, pinch/trackpad zoom and reset. Keep framing through resize, rotation and multitasking. Provide accessible native controls rather than requiring gestures.
 - [ ] **Review on iPad:** compare the wide and close views at matching scale. Does it feel like handling a miniature? Tune pivot, zoom limits, sensitivity, surface detail and shadow softness. Delay the house deliberately, move the camera and confirm nothing jumps when it arrives. Record first visible ground/house times on a separate uninterrupted run.

@@ -4,10 +4,24 @@ import unittest
 from pathlib import Path
 
 from check import check
+from ground import light_paint
 from uv import compact
 
 
 class ExportTests(unittest.TestCase):
+    def test_ground_reuses_original_paint_binding(self):
+        texture = dict(index=3, texCoord=1)
+        pbr = dict(baseColorFactor=[0, 0, 0, 1])
+        paint = dict(name="atlas", emissiveTexture=texture, emissiveFactor=[1, 1, 1],
+                     pbrMetallicRoughness=pbr)
+        source = dict(materials=[paint, dict(name="other")])
+        light_paint(source, ["atlas"])
+        self.assertNotIn("emissiveTexture", paint)
+        self.assertEqual(pbr, dict(baseColorTexture=texture, metallicFactor=0, roughnessFactor=1))
+        for wrong in ("missing", "other", "atlas"):
+            with self.assertRaises(ValueError):
+                light_paint(source, [wrong])
+
     def test_shared_material_keeps_each_mesh_uv_accessor(self):
         slots = {'baseColorTexture': {'index': 1, 'texCoord': 3},
                  'metallicRoughnessTexture': {'index': 0}}

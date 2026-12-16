@@ -12,3 +12,13 @@ for x, skin in ((-3, 'both'), (3, 'rooms')):
     obj['skin68'] = skin
     obj.location.x = x
 bpy.context.view_layer.update()
+
+# A separate tilted plane tests world-space clipping without changing the building selection.
+mesh = bpy.data.meshes.new('Slope')
+mesh.from_pydata([(-9, -9, 0), (9, -9, 0), (9, 9, 0), (-9, 9, 0)], [], [(0, 1, 2, 3)])
+mesh.materials.append(bpy.data.materials.new('Meadow'))
+slope = bpy.data.objects.new('Slope', mesh)
+scene.collection.objects.link(slope)
+slope.location.z = -1
+slope.rotation_euler.x = 0.08
+bpy.context.view_layer.update()

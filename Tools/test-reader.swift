@@ -23,6 +23,13 @@ struct ReaderChecks {
             do { _ = try attempt() } catch { print("Rejected:", name); return }
             fatalError("Accepted invalid input: \(name)")
         }
+        var ground = stage
+        ground["id"] = "ground"
+        ground["file"] = "ground.glb"
+        let site = try read(stages: [ground, stage])
+        precondition(site.stages.map(\.id) == ["ground", "shared"])
+        reject("standalone terrain", try read(stages: [ground]))
+        reject("duplicate ground", try read(stages: [ground, ground, stage]))
         let model = try read()
         reject("version", try read(version: 2))
         reject("empty", try read(stages: []))
