@@ -6,7 +6,7 @@ nonisolated struct OrbitCamera {
     private let opening: simd_float4x4
     private let width: Float
     private let height: Float
-    private let distance: Float
+    private var distance: Float
     private let elevation: Float
     private let pitchAxis: SIMD3<Float>
     private var yaw: Float = 0
@@ -25,6 +25,14 @@ nonisolated struct OrbitCamera {
         elevation = asin(min(1, max(-1, back.y)))
         let right = simd_cross(SIMD3<Float>(0, 1, 0), back)
         pitchAxis = simd_length(right) > 0.0001 ? simd_normalize(right) : opening.columns.0.xyz
+    }
+
+    /// New geometry refines the depth of the orbit pivot. Compensate for any
+    /// rotation made while it loaded so the current eye and framing do not move.
+    mutating func refinePivot(center: SIMD3<Float>) {
+        let depth = max(0, simd_dot(opening.columns.3.xyz - center, opening.columns.2.xyz))
+        offset += (matrix.columns.2.xyz - opening.columns.2.xyz) * (distance - depth)
+        distance = depth
     }
 
     var isAtOpening: Bool { yaw == 0 && tilt == 0 && offset == .zero && zoom == 1 }

@@ -1,6 +1,6 @@
 # Export a building for Pocket Maquette
 
-The app opens the exterior and shared stages plus optional ground in the authored orthographic frame. They appear together, not progressively. No sky, seasonal layers or publishing step is implied. Use the same registered authoring assembly for both native and web. Keep property-specific corrections with the model; keep export code, validation and this contract together here.
+The app opens the exterior and shared stages plus optional ground in the authored orthographic frame. The viewer attaches ground first, then exterior and shared, skipping missing stages and deferring interior. It checks each payload against the original manifest before attachment. No sky, seasonal layers or publishing step is implied. Use the same registered authoring assembly for both native and web. Keep property-specific corrections with the model; keep export code, validation and this contract together here.
 
 ## One geometry path, two consumers
 

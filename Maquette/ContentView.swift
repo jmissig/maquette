@@ -6,34 +6,31 @@ private extension UTType {
 }
 
 struct ContentView: View {
-    private struct Request: Identifiable {
-        let id = UUID()
-        let url: URL
-    }
-
-    @State private var request: Request?
-    @State private var document: BuildingScene?
-    @State private var failure: String?
+    @State private var session: ModelSession?
+    @State private var pickerError: String?
     @State private var choosing = false
+    @State private var showDebug = false
 
     var body: some View {
         NavigationStack {
             Group {
-                if let failure {
+                if let session, let scene = session.scene {
+                    ModelSurface(scene: scene, session: session, showDebug: showDebug)
+                        .id(session.id)
+                        .overlay(alignment: .bottom) { loadingStatus(session) }
+                } else if let failure = session?.failure ?? pickerError {
                     ContentUnavailableView {
                         Label("Couldn’t Open Model", systemImage: "exclamationmark.triangle")
                     } description: {
                         Text(failure)
                     } actions: {
-                        if let request {
-                            Button("Retry") { open(request.url) }
+                        if let session {
+                            Button("Retry") { open(session.url) }
                         }
                         openButton
                     }
-                } else if let document {
-                    ModelSurface(scene: document).id(request?.id)
-                } else if request != nil {
-                    ProgressView("Opening model…")
+                } else if let status = session?.status {
+                    ProgressView { Text(status) }
                 } else {
                     ContentUnavailableView {
                         Label("Pocket Maquette", systemImage: "house.lodge.fill")
@@ -45,11 +42,15 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle(request?.url.deletingPathExtension().lastPathComponent ?? "Pocket Maquette")
+            .navigationTitle(session?.url.deletingPathExtension().lastPathComponent ?? "Pocket Maquette")
             .toolbar {
-                if request != nil {
+                if let session {
                     Button("Close Model", systemImage: "xmark") { close() }
-                    if failure == nil { openButton }
+                    if session.failure == nil || session.scene != nil { openButton }
+                    Toggle("Debug Statistics", systemImage: "ladybug", isOn: $showDebug)
+                        .toggleStyle(.button)
+                        .help("Show or hide performance statistics")
+                        .keyboardShortcut("d", modifiers: [.command, .shift])
                 }
             }
         }
@@ -58,23 +59,32 @@ struct ContentView: View {
             case .success(let url): open(url)
             case .failure(let error):
                 close()
-                failure = error.localizedDescription
+                pickerError = error.localizedDescription
             }
         }
         .onOpenURL { open($0) }
-        .task(id: request?.id) {
-            guard let request else { return }
-            do {
-                let daylight = Daylight.environment
-                let loaded = try await BuildingLoader.load(request.url)
-                let environment = try await daylight.value
-                try Task.checkCancellation()
-                guard self.request?.id == request.id else { return }
-                document = try BuildingScene(loaded, environment: environment)
-            } catch {
-                guard !Task.isCancelled, self.request?.id == request.id else { return }
-                failure = error.localizedDescription
+        .task(id: session?.id) { [session] in await session?.load() }
+    }
+
+    @ViewBuilder private func loadingStatus(_ session: ModelSession) -> some View {
+        if let status = session.status {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(status)
             }
+            .font(.callout)
+            .padding(.horizontal).padding(.vertical, 8)
+            .background(.regularMaterial, in: .capsule)
+            .padding()
+            .allowsHitTesting(false)
+        } else if let failure = session.failure {
+            VStack {
+                Label(failure, systemImage: "exclamationmark.triangle")
+                Button("Reload Model", systemImage: "arrow.clockwise") { open(session.url) }
+            }
+            .padding()
+            .background(.regularMaterial, in: .rect(cornerRadius: 12))
+            .padding()
         }
     }
 
@@ -84,13 +94,12 @@ struct ContentView: View {
     }
 
     private func open(_ url: URL) {
-        close()
-        request = Request(url: url)
+        pickerError = nil
+        session = ModelSession(url)
     }
 
     private func close() {
-        request = nil
-        document = nil
-        failure = nil
+        session = nil
+        pickerError = nil
     }
 }

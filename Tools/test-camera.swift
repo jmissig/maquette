@@ -43,6 +43,17 @@ struct CameraChecks {
             precondition(abs(view.matrix.columns.2.y - 1) < 0.00001)
             precondition(abs(simd_determinant(view.matrix) - 1) < 0.00001)
         }
+        // Replacing terrain depth with a more precise house depth must not
+        // change the camera pose, even after the user has already moved.
+        camera.reframe(from: .init(x: 50, y: 56), to: .init(x: 100, y: 20), factor: 2.5, in: wide)
+        let live = camera.matrix
+        for delta: Float in [20, -60, 0] {
+            camera.refinePivot(center: center + [0, 0, delta])
+            precondition(simd_almost_equal_elements(camera.matrix, live, 0.0001) && camera.zoom == 2.5)
+        }
+        var reset = initial
+        reset.refinePivot(center: center + [0, 0, 22])
+        precondition(reset.matrix == opening && reset.isAtOpening)
         camera = initial
         camera.drag(.init(width: 1, height: 1), in: .zero)
         precondition(camera.matrix == opening && camera.isAtOpening)

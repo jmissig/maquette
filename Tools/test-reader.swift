@@ -28,6 +28,16 @@ struct ReaderChecks {
         ground["file"] = "ground.glb"
         let site = try read(stages: [ground, stage])
         precondition(site.stages.map(\.id) == ["ground", "shared"])
+        var interior = stage
+        interior["id"] = "interior"
+        interior["file"] = "interior.glb"
+        var exterior = stage
+        exterior["id"] = "exterior"
+        exterior["file"] = "exterior.glb"
+        let reordered = try read(stages: [interior, stage, exterior, ground])
+        precondition(reordered.openingStages.map(\.id) == ["ground", "exterior", "shared"])
+        let noSite = try read(stages: [interior, stage])
+        precondition(noSite.openingStages.map(\.id) == ["shared"])
         reject("standalone terrain", try read(stages: [ground]))
         reject("duplicate ground", try read(stages: [ground, ground, stage]))
         let model = try read()

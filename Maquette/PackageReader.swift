@@ -37,6 +37,11 @@ nonisolated struct Building: Decodable {
     let opening: Opening
     let stages: [Stage]
 
+    // Manifest order is not a loading dependency. Defer rooms until requested.
+    var openingStages: [Stage] {
+        ["ground", "exterior", "shared"].compactMap { id in stages.first { $0.id == id } }
+    }
+
     static func read(from folder: URL) throws -> Self {
         let url = try regularFile("manifest.json", in: folder)
         let data = try Data(contentsOf: url)

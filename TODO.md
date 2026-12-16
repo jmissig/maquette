@@ -18,7 +18,7 @@ Work in order within each dependency chain. Each **Review** asks Julian to judge
 - [ ] Audit the visible seam beside the driveway and the road connection against the registered Blender assembly. Check for missing, duplicated or misaligned surfaces before changing geometry. Reconcile the granite-chip exclusions, deck finishes and ceiling differences before promoting 636. Recheck both deck clearances and preserve the private source revision and export recipe.
 - [ ] Check scale, north, winding, normals, color space and UVs against the source. Review sky/background and views through glass under fixed overcast lighting. Save a matched room-to-window reference when the interior is available.
 - [ ] Extend the [v1 package contract](docs/export.md#draft-manifest-v1) with revision, origin/north, bounds, stable object IDs, semantic layers and resource references. Test repeated labels, shared resources and malformed packages against the exporter and reader. Check picking support before assigning selectable roles.
-- [ ] Show interactive ground before the house. Keep the authored framing and any camera changes when the house arrives. Deliberately delay it to check for jumps, then measure both stages without delays. Draw on demand, coalesce input and pause when inactive.
+- [ ] On iPad, move the terrain while the house loads and check for jumps. Compare Debug Statistics readiness times with first visible frames. Check that a failed later stage leaves the camera usable and reload works. Draw on demand, coalesce input and pause when inactive.
 
 ## 3. Grow to the neighborhood without losing the phone
 
