@@ -1,0 +1,52 @@
+# Pocket Maquette
+
+**Pocket Maquette** is the product name. **Maquette** is the iOS Home Screen name and Xcode scheme.
+
+## Product and posture
+
+Build a native architectural viewer for iPhone, iPad and Mac. Keep visionOS out of the target for now. The experience should feel like handling a finely detailed scale model of a house and its neighborhood.
+
+- Design for one household with a growing collection of models. Adding a property should mean creating a package, not changing app code. Keep property names, camera presets and layer definitions out of the app. Do not design for public distribution or sharing unless explicitly requested.
+- Design the full interaction on iPad first. Treat iPhone as a pocket viewer: preserve a clear, responsive view of the model and simplify or omit secondary controls rather than shrinking the iPad interface. Support native Mac without letting desktop conventions dictate the touch experience.
+- Start with an orthographic miniature. Make rotation, zoom, layers and sunlight easy to explore without losing the user's framing. Support perspective inspection and optional motion-driven looking on equipped devices.
+- Treat material fidelity, readable shadows and responsive navigation as product features. Preserve the relationship between a room, its building and the surrounding terrain as detail loads.
+- Stay a viewer. Do not grow a modeling suite, general-purpose asset browser or reusable game engine.
+
+**Early exploration.** Change architecture and package schemas decisively when the product benefits. Remove superseded paths rather than maintaining speculative compatibility. Build real viewer features, not competing engine prototypes.
+
+## Platform and compiler policy
+
+- Target the latest shipping iOS, iPadOS and macOS. Do not lower deployment targets or add fallback paths for older releases. A newer beta SDK is not a reason to raise the minimum.
+- Use Swift 6 language mode, complete concurrency checking, strict memory safety and warnings as errors in Debug and Release. Fix diagnostics rather than weakening checks or suppressing them.
+- Keep MainActor isolation for UI. Give expensive decoding and scene preparation explicit execution boundaries; async alone does not move work off the main actor. Prefer safe APIs. Isolate unavoidable unsafe operations, especially GPU buffer access, and document the lifetime, bounds and synchronization guarantees at the call site. Do not use unchecked sendability just to satisfy the compiler.
+
+## Implementation
+
+- Use Swift, SwiftUI and Swift Package Manager. Render with SceneSprockets on MetalSprockets. The engine decision is settled; do not introduce a second renderer or a generic engine abstraction.
+- Track the latest development branches of SceneSprockets and MetalSprockets until explicitly directed otherwise. Keep the app’s resolved revisions in source control for reproducible builds. Check compatibility across the dependency graph when updating.
+- Prefer standard platform controls, accessible labels and Dynamic Type. Reserve custom interaction for direct manipulation of the model. Adapt touch and pointer input to the same camera and selection semantics.
+- Keep package decoding, scene interpretation and GPU resource management out of SwiftUI views. Expose plain values for camera, layer, lighting and selection state. Keep those rules testable without a GPU.
+- Check the libraries before writing custom graphics infrastructure. Keep general importer or renderer fixes separable from app-specific behavior so they can be proposed upstream.
+
+## Model contract
+
+Pocket Maquette owns the `.maquette` package. Design it for visual quality, performance and interaction first. Prefer portable components where they fit; existing exports do not dictate the schema.
+
+- Open standalone `.maquette` document packages through Files on iPad and iPhone and Finder on Mac. Support local files and let iCloud Drive handle cross-device availability. Do not require a custom download service or app-managed sync.
+- Use a versioned, human-readable manifest. Give selectable objects stable identities independent of display names and traversal order. Describe semantic layers, authored views, orientation and lighting explicitly.
+- Allow independent loading and eviction of geometry, shared textures and levels of detail. Budget for decoded and GPU-resident resources, not just file sizes.
+- Authoring sources produce packages. The viewer reads the package as the authority for scene content; it must not modify source assets. Keep user state separate and caches rebuildable.
+- Document the precise schema alongside its implementation. Use small synthetic fixtures for contract tests and bug reports, not private property models.
+
+## Verification
+
+Choose checks to match the change. The workflow is still evolving: use Mac for fast visual iteration where useful and prioritize physical iPad review for the primary experience. Check iPhone separately when adapting controls or changing resource use.
+
+Check the scheme with `xcodebuild -list -project Maquette.xcodeproj`. For an unsigned native Mac build:
+
+```sh
+xcodebuild -project Maquette.xcodeproj -scheme Maquette -destination 'platform=macOS' \
+  -derivedDataPath "$(mktemp -d)" CODE_SIGNING_ALLOWED=NO build
+```
+
+A build verifies compilation, not rendering. For visual changes inspect the scene on supported Metal hardware. Check texture placement, shadow direction, cutaways and picking against visible geometry as applicable. Verify touch, motion, frame pacing and memory on relevant physical devices; simulator or Mac results do not establish mobile behavior. Report what was actually exercised and what remains unverified.
