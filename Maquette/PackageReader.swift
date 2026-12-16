@@ -1,0 +1,101 @@
+import CryptoKit
+import Foundation
+import simd
+
+nonisolated struct PackageIssue: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+nonisolated struct Building: Decodable {
+    nonisolated struct Opening: Decodable {
+        let width, height: Float
+        let cameraToWorld: [[Float]]
+
+        func transform() throws -> simd_float4x4 {
+            guard width > 0, height > 0, width.isFinite, height.isFinite,
+                  cameraToWorld.count == 4,
+                  cameraToWorld.allSatisfy({ $0.count == 4 && $0.allSatisfy(\.isFinite) }),
+                  cameraToWorld[3] == [0, 0, 0, 1] else {
+                throw PackageIssue("Invalid opening camera.")
+            }
+            let matrix = simd_float4x4(rows: cameraToWorld.map { SIMD4<Float>($0) })
+            let axes = simd_float3x3(rows: cameraToWorld.prefix(3).map { SIMD3<Float>($0.prefix(3)) })
+            guard abs(simd_determinant(axes) - 1) < 0.001,
+                  simd_almost_equal_elements(axes.transpose * axes, matrix_identity_float3x3, 0.001)
+            else { throw PackageIssue("The camera axes must be orthonormal.") }
+            return matrix
+        }
+    }
+
+    nonisolated struct Stage: Decodable {
+        let id, file, sha256: String
+        let meshNodes: Int
+    }
+
+    let version: Int
+    let opening: Opening
+    let stages: [Stage]
+
+    static func read(from folder: URL) throws -> Self {
+        let url = try regularFile("manifest.json", in: folder)
+        let data = try Data(contentsOf: url)
+        let building = try JSONDecoder().decode(Self.self, from: data)
+        guard building.version == 1 else { throw PackageIssue("Unsupported Maquette version \(building.version).") }
+        _ = try building.opening.transform()
+        var seen = Set<String>()
+        for stage in building.stages {
+            guard ["exterior", "shared", "interior"].contains(stage.id),
+                  seen.insert(stage.id).inserted, stage.file == stage.id + ".glb",
+                  stage.meshNodes > 0, stage.sha256.utf8.count == 64,
+                  stage.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+            else { throw PackageIssue("Invalid or duplicate building stage.") }
+        }
+        guard !seen.isDisjoint(with: ["exterior", "shared"]) else {
+            throw PackageIssue("No geometry for the opening view.")
+        }
+        return building
+    }
+
+    static func regularFile(_ name: String, in folder: URL) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true else {
+            throw PackageIssue("Expected a regular file: \(name)")
+        }
+        return url
+    }
+}
+
+nonisolated extension Building.Stage {
+    // Decode the two embedded GLB chunks from the same bytes we hashed. Never
+    // hand an untrusted URL or an external image/buffer reference to the loader.
+    func chunks(in folder: URL) throws -> (json: Data, binary: Data) {
+        let url = try Building.regularFile(file, in: folder)
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard SHA256.hash(data: data).map({ ($0 < 16 ? "0" : "") + String($0, radix: 16) }).joined() == sha256 else {
+            throw PackageIssue("\(file) differs from its manifest. Finish syncing or re-export.")
+        }
+        func word(_ index: Int) -> Int {
+            data[index..<(index + 4)].reversed().reduce(0) { ($0 << 8) | Int($1) }
+        }
+        let malformed = PackageIssue("Invalid embedded model: \(file)")
+        guard data.count >= 28, word(0) == 0x46546c67, word(4) == 2,
+              word(8) == data.count, word(16) == 0x4e4f534a else { throw malformed }
+        let end = 20 + word(12)
+        guard end.isMultiple(of: 4), end + 8 < data.count, word(end + 4) == 0x004e4942,
+              word(end) == data.count - end - 8 else { throw malformed }
+        let json = data.subdata(in: 20..<end)
+        guard let doc = try JSONSerialization.jsonObject(with: json) as? [String: Any],
+              let buffers = doc["buffers"] as? [[String: Any]], buffers.count == 1,
+              buffers[0]["uri"] == nil,
+              let nodes = doc["nodes"] as? [[String: Any]],
+              nodes.count(where: { $0["mesh"] != nil }) == meshNodes else { throw malformed }
+        if let images = doc["images"] {
+            guard let records = images as? [[String: Any]],
+                  records.allSatisfy({ $0["uri"] == nil && $0["bufferView"] != nil })
+            else { throw PackageIssue("Only embedded textures are supported.") }
+        }
+        return (json, data.subdata(in: (end + 8)..<data.count))
+    }
+}

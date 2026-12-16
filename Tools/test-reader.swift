@@ -1,0 +1,42 @@
+import Foundation
+
+// Compile alongside PackageReader.swift; no renderer or private assets needed.
+@main
+struct ReaderChecks {
+    static func main() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let camera = [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]
+        let stage: [String: Any] = [
+            "id": "shared", "file": "shared.glb", "meshNodes": 1, "sha256": String(repeating: "0", count: 64)
+        ]
+        func read(version: Int = 1, pose: [[Int]] = camera, stages: [[String: Any]] = [stage]) throws -> Building {
+            let manifest: [String: Any] = [
+                "version": version, "opening": ["width": 4, "height": 3, "cameraToWorld": pose] as [String: Any],
+                "stages": stages
+            ]
+            try JSONSerialization.data(withJSONObject: manifest).write(to: root.appendingPathComponent("manifest.json"))
+            return try Building.read(from: root)
+        }
+        func reject<T>(_ name: String, _ attempt: @autoclosure () throws -> T) {
+            do { _ = try attempt() } catch { print("Rejected:", name); return }
+            fatalError("Accepted invalid input: \(name)")
+        }
+        let model = try read()
+        reject("version", try read(version: 2))
+        reject("empty", try read(stages: []))
+        reject("duplicate", try read(stages: [stage, stage]))
+        reject("camera", try read(pose: Array(repeating: camera[3], count: 4)))
+        var escape = stage
+        escape["file"] = "../shared.glb"
+        reject("path", try read(stages: [escape]))
+        let file = root.appendingPathComponent("shared.glb")
+        reject("missing", try model.stages[0].chunks(in: root))
+        try Data([1, 2, 3]).write(to: file)
+        reject("checksum", try model.stages[0].chunks(in: root))
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: root.appendingPathComponent("manifest.json"))
+        reject("link", try Building.regularFile("shared.glb", in: root))
+    }
+}
