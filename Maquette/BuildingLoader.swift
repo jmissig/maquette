@@ -5,7 +5,7 @@ import SwiftGLTF
 
 nonisolated struct BuildingLoader {
     let opening: Building.Opening
-    let assets: [GLTFAsset]
+    let assets: [(isGround: Bool, asset: GLTFAsset)]
 
     @concurrent static func load(_ url: URL) async throws -> Self {
         guard url.isFileURL, url.pathExtension.lowercased() == "maquette" else {
@@ -23,7 +23,7 @@ nonisolated struct BuildingLoader {
             result = Result {
                 try Task.checkCancellation()
                 let building = try Building.read(from: folder)
-                var assets: [GLTFAsset] = []
+                var assets: [(isGround: Bool, asset: GLTFAsset)] = []
                 for stage in building.stages where stage.id != "interior" {
                     try Task.checkCancellation()
                     let asset = try autoreleasepool {
@@ -35,7 +35,7 @@ nonisolated struct BuildingLoader {
                     guard !asset.opaqueInstances.isEmpty || !asset.blendedInstances.isEmpty else {
                         throw PackageIssue("No drawable geometry in \(stage.file).")
                     }
-                    assets.append(asset)
+                    assets.append((stage.id == "ground", asset))
                 }
                 return Self(opening: building.opening, assets: assets)
             }

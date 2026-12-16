@@ -1,0 +1,51 @@
+import CoreGraphics
+import Foundation
+import simd
+
+@main
+struct CameraChecks {
+    // Independent projection: where does a fixed world point land in the viewport?
+    static func project(_ world: SIMD3<Float>, _ camera: OrbitCamera, _ size: CGSize) -> SIMD2<Float> {
+        let p = camera.matrix.inverse * SIMD4(world, 1)
+        let scale = Float(size.height) / (2 * camera.halfHeight(in: size))
+        return [Float(size.width / 2) + p.x * scale, Float(size.height / 2) - p.y * scale]
+    }
+
+    static func main() {
+        var opening = matrix_identity_float4x4
+        opening.columns.3 = [12, 4, 30, 1]
+        let center = SIMD3<Float>(12, 4, -10)
+        let initial = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center)
+        let wide = CGSize(width: 800, height: 400)
+        let tall = CGSize(width: 400, height: 800)
+        precondition(initial.isAtOpening && initial.matrix == opening)
+        precondition(initial.halfHeight(in: wide) == 10 && initial.halfHeight(in: tall) == 40)
+        var camera = initial
+        camera.drag(CGSize(width: 200, height: 100), in: wide)
+        precondition(camera.matrix.columns.2.x < 0 && camera.matrix.columns.2.y > 0)
+        precondition(simd_distance(project(center, camera, wide), [400, 200]) < 0.001)
+        for size in [wide, tall] {
+            var view = camera
+            let point = center + SIMD3<Float>(3, 1, 2)
+            for factor: CGFloat in [2, 1, 100, 0.001, 1.5] {
+                let from = project(point, view, size)
+                let to = from + SIMD2<Float>(-31, 16)
+                view.reframe(from: CGPoint(x: CGFloat(from.x), y: CGFloat(from.y)),
+                             to: CGPoint(x: CGFloat(to.x), y: CGFloat(to.y)), factor: factor, in: size)
+                precondition(simd_distance(project(point, view, size), to) < 0.002)
+                if factor == 100 { precondition(view.zoom == 8) }
+                if factor == 0.001 { precondition(view.zoom == 0.5) }
+            }
+            let before = view.matrix
+            view.drag(.init(width: 2 * size.width, height: 0), in: size)
+            precondition(simd_almost_equal_elements(view.matrix, before, 0.0001))
+            view.orbit(yawBy: 0, tiltBy: .pi)
+            precondition(abs(view.matrix.columns.2.y - 1) < 0.00001)
+            precondition(abs(simd_determinant(view.matrix) - 1) < 0.00001)
+        }
+        camera = initial
+        camera.drag(.init(width: 1, height: 1), in: .zero)
+        precondition(camera.matrix == opening && camera.isAtOpening)
+        print("Camera checks passed: framing, pivot, drag, pinch + pan, limits and full turn")
+    }
+}

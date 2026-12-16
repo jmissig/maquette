@@ -9,17 +9,24 @@ import SceneSprocketsPBR
 enum ReviewFrame {
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, args[1] == "--render-model" else { return }
+        guard args.count == 4, ["--render-model", "--render-orbit"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 let building = try await BuildingLoader.load(URL(fileURLWithPath: args[2]))
                 let scene = try await BuildingScene(building, environment: Daylight.environment.value)
                 let size = CGSize(width: 2560, height: 1440)
+                var camera = scene.initialCamera
+                if args[1] == "--render-orbit" {
+                    camera.drag(CGSize(width: -size.width / 3, height: size.height / 10), in: size)
+                    camera.reframe(from: CGPoint(x: 1280, y: 720), to: CGPoint(x: 1200, y: 770),
+                                   factor: 1.45, in: size)
+                }
                 let aspect = Float(size.width / size.height)
                 let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
                                                      depthUsage: Shadows.requiredDepthUsage)
                 let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
-                    aspectRatio: aspect, renderers: [scene.renderer], cameraOverride: scene.projection(aspect: aspect),
+                    cameraMatrix: camera.matrix,
+                    aspectRatio: aspect, renderers: [scene.renderer], cameraOverride: .orthographic(halfHeight: camera.halfHeight(in: size)),
                     shadows: scene.shadows, sampleCount: scene.sampleCount)
                 let image = try renderer.render(element).cgImage
                 let bitmap = NSBitmapImageRep(cgImage: image)
