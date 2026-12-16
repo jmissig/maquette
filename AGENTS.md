@@ -23,7 +23,7 @@ Build a native architectural viewer for iPhone, iPad and Mac. Keep visionOS out 
 ## Implementation
 
 - Use Swift, SwiftUI and Swift Package Manager. Render with SceneSprockets on MetalSprockets. The engine decision is settled; do not introduce a second renderer or a generic engine abstraction.
-- Track the latest development branches of SceneSprockets and MetalSprockets until explicitly directed otherwise. Keep the app’s resolved revisions in source control for reproducible builds. Check compatibility across the dependency graph when updating.
+- Track the latest development branches of SceneSprockets and MetalSprockets until explicitly directed otherwise. Keep the app’s resolved revisions in source control for reproducible builds. Check compatibility across the dependency graph when updating. When MetalSprockets or MetalCompilerPlugin changes, review the macro or build plugin and update its approved fingerprint in `ci_scripts/ci_post_clone.sh` alongside the lockfile. Keep Xcode Cloud fingerprint validation enabled.
 - Prefer standard platform controls, accessible labels and Dynamic Type. Reserve custom interaction for direct manipulation of the model. Adapt touch and pointer input to the same camera and selection semantics.
 - Keep package decoding, scene interpretation and GPU resource management out of SwiftUI views. Expose plain values for camera, layer, lighting and selection state. Keep those rules testable without a GPU.
 - Check the libraries before writing custom graphics infrastructure. Keep general importer or renderer fixes separable from app-specific behavior so they can be proposed upstream.
