@@ -31,7 +31,7 @@ struct ContentView: View {
                         openButton
                     }
                 } else if let document {
-                    ModelSurface(scene: document)
+                    ModelSurface(scene: document).id(request?.id)
                 } else if request != nil {
                     ProgressView("Opening model…")
                 } else {
@@ -65,10 +65,12 @@ struct ContentView: View {
         .task(id: request?.id) {
             guard let request else { return }
             do {
+                let daylight = Daylight.environment
                 let loaded = try await BuildingLoader.load(request.url)
+                let environment = try await daylight.value
                 try Task.checkCancellation()
                 guard self.request?.id == request.id else { return }
-                document = try BuildingScene(loaded)
+                document = try BuildingScene(loaded, environment: environment)
             } catch {
                 guard !Task.isCancelled, self.request?.id == request.id else { return }
                 failure = error.localizedDescription

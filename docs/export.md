@@ -57,3 +57,22 @@ swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/Packa
 ```
 
 On Mac, open the synthetic package and a registered building via Finder or Open Model. Verify that replacing a document during loading never shows the previous result. A bad hash should offer Retry and allow another document. Confirm the real Files handoff, deferred iCloud downloads and memory usage on iPad separately. Local checks exercise neither signed sandbox behavior nor cloud hydration.
+
+## Matched lighting reviews
+
+The Debug Mac executable can render one 2560 × 1440 PNG without capturing the desktop.
+Set APP to the built .app path and MODEL to a local .maquette package. Use a fresh output path.
+
+```sh
+"$APP/Contents/MacOS/Pocket Maquette" --render-model "$MODEL" "$work/opening.png"
+```
+
+The capture uses the same building graph, lighting, antialiasing, shadows and opening projection
+as the interactive view at reset zoom. It does not test input, view presentation, device memory
+or frame rate. Compare equal camera matrices, orthographic extents, aspect ratios, payload hashes
+and pixel dimensions. Change only a staged copy's opening for close-ups. Record differences in
+light rigs; a building-only WebGL control is not a screenshot of a full neighborhood.
+
+The default daylight is an illustrative miniature studio with sky and ground reflections, not a
+simulation of site-local sun position. Preserve authored material values when changing the rig.
+Inspect roof seams, window visibility, balcony shadows and stairs at full resolution.
