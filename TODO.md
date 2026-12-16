@@ -8,6 +8,8 @@ Work in order within each dependency chain. Each **Review** asks Julian to judge
 
 ## 1. Establish the app and exporter together
 
+- [x] [Building export and import baseline](docs/export.md): Mac checker resolves both development branches. Synthetic and registered building stages imported. App dependency wiring, full document contract, visual comparison and device verification remain open.
+
 - [ ] **Decide with Julian:** identify the authoritative registered 636 assembly, current revision, reference views and target iPad. Pick a wide overview, close material detail and a room looking out a window. Save private reference frames at known aspect, camera and light. Identify the 1812 source separately; don't assume the same authoring pipeline.
 - [ ] Resolve the current development branches via SwiftPM and check in the compatible resolution. Inspect the resolved SceneSprockets graph, PBR, camera, picking, shadow and loader APIs before writing glue. Verify Swift 6 safety and Metal requirements with native Mac and generic iOS builds. Arrange signed iPad access early. Keep fixtures and logic tests runnable without a GPU; don't build a simulator renderer.
 - [ ] **Decide the exporter home and first payload.** Prefer a repeatable Blender export into a fresh staging directory and standard glTF geometry where the resolved importer preserves it. Reuse registered assembly and camera extraction work, not property-specific paths or a captured web scene as master. Keep loader fixes separable from property semantics. Document how to regenerate a package from a named source revision.

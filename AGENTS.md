@@ -30,6 +30,8 @@ Build a native architectural viewer for iPhone, iPad and Mac. Keep visionOS out 
 
 ## Model contract
 
+For building exports and verification, follow the [export skill](skills/export-maquette/SKILL.md) and [export recipe](docs/export.md).
+
 Pocket Maquette owns the `.maquette` package. Design it for visual quality, performance and interaction first. Prefer portable components where they fit; existing exports do not dictate the schema.
 
 - Open standalone `.maquette` document packages through Files on iPad and iPhone and Finder on Mac. Support local files and let iCloud Drive handle cross-device availability. Do not require a custom download service or app-managed sync.
