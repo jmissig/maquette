@@ -1,6 +1,6 @@
 # Export a building for Pocket Maquette
 
-This is the first **building-only** contract. No terrain, sky, seasonal layers, runtime document reader or publishing step is implied. Use the same registered authoring assembly for both native and web. Keep property-specific corrections with the model; keep export code, validation and this contract together here.
+This is the first **building-only** contract. The app opens the exterior and shared stages with the authored orthographic frame. No terrain, sky, seasonal layers or publishing step is implied. Use the same registered authoring assembly for both native and web. Keep property-specific corrections with the model; keep export code, validation and this contract together here.
 
 ## One geometry path, two consumers
 
@@ -43,4 +43,17 @@ Only render-enabled meshes from the requested collections participate. The curre
 
 On 2026-12-16 the registered Smallest building with Pin 1 exported 283 exterior, 1,028 shared and 267 interior mesh nodes. SceneSprockets 21adc34 / MetalSprockets 58d163a imported 283 / 1,283 / 267 primitive instances on Mac without loader or graph warnings. Mesh nodes and material-split primitives differ. Three.js GLTFLoader parsed the same primitive counts with image decoding stubbed, not a browser visual test. Repeated Blender runs varied slightly in UV floats; SHA-256 identifies an artifact, not semantic equality.
 
-Compare matched overview, close timber and room-through-window frames before accepting fidelity. Check deck clearance and finishes, driveway/terrain contact, trees and winter separately against reviewed revisions. Do not promote until downstream-only corrections have been reconciled. Run actual app builds and physical iPad checks separately; the Mac package's lockfile does not configure the app.
+Compare matched overview, close timber and room-through-window frames before accepting fidelity. Check deck clearance and finishes, driveway/terrain contact, trees and winter separately against reviewed revisions. Do not promote until downstream-only corrections have been reconciled. Run actual app builds and physical iPad checks separately; compare the app and SceneCheck lockfiles when updating development branches.
+
+
+## Native reader checks
+
+Run from the repository root:
+
+```sh
+work=$(mktemp -d)
+swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/PackageReader.swift Tools/test-reader.swift -o "$work/reader-tests"
+"$work/reader-tests"
+```
+
+On Mac, open the synthetic package and a registered building via Finder or Open Model. Verify that replacing a document during loading never shows the previous result. A bad hash should offer Retry and allow another document. Confirm the real Files handoff, deferred iCloud downloads and memory usage on iPad separately. Local checks exercise neither signed sandbox behavior nor cloud hydration.

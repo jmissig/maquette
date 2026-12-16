@@ -12,7 +12,7 @@ struct ContentView: View {
     }
 
     @State private var request: Request?
-    @State private var document: BuildingLoader?
+    @State private var document: BuildingScene?
     @State private var failure: String?
     @State private var choosing = false
 
@@ -31,7 +31,7 @@ struct ContentView: View {
                         openButton
                     }
                 } else if let document {
-                    Text("Loaded \(document.assets.count) stages")
+                    ModelSurface(scene: document)
                 } else if request != nil {
                     ProgressView("Opening model…")
                 } else {
@@ -68,7 +68,7 @@ struct ContentView: View {
                 let loaded = try await BuildingLoader.load(request.url)
                 try Task.checkCancellation()
                 guard self.request?.id == request.id else { return }
-                document = loaded
+                document = try BuildingScene(loaded)
             } catch {
                 guard !Task.isCancelled, self.request?.id == request.id else { return }
                 failure = error.localizedDescription

@@ -8,13 +8,14 @@ Work in order within each dependency chain. Each **Review** asks Julian to judge
 
 ## 1. Establish the app and exporter together
 
-- [x] [Building export and import baseline](docs/export.md): Mac checker resolves both development branches. Synthetic and registered building stages imported. App dependency wiring, full document contract, visual comparison and device verification remain open.
+- [x] [Building export and import baseline](docs/export.md): Mac checker resolves both development branches. Synthetic and registered building stages imported. Full document contract, matched visual comparison and device verification remain open.
 
 - [ ] **Decide with Julian:** identify the authoritative registered 636 assembly, current revision, reference views and target iPad. Pick a wide overview, close material detail and a room looking out a window. Save private reference frames at known aspect, camera and light. Identify the 1812 source separately; don't assume the same authoring pipeline.
-- [ ] Resolve the current development branches via SwiftPM and check in the compatible resolution. Inspect the resolved SceneSprockets graph, PBR, camera, picking, shadow and loader APIs before writing glue. Verify Swift 6 safety and Metal requirements with native Mac and generic iOS builds. Arrange signed iPad access early. Keep fixtures and logic tests runnable without a GPU; don't build a simulator renderer.
+- [x] Resolve development branches in the app and check in matching revisions. Build for Mac and generic iOS. Register read-only packages and render exterior + shared with the authored camera and neutral lighting. First offscreen Mac frame inspected; this is not terrain or device acceptance.
+- [ ] Check picking APIs when adding interaction. Arrange signed iPad access early. Keep fixtures and logic tests runnable without a GPU; don't build a simulator renderer.
 - [ ] **Decide the exporter home and first payload.** Prefer a repeatable Blender export into a fresh staging directory and standard glTF geometry where the resolved importer preserves it. Reuse registered assembly and camera extraction work, not property-specific paths or a captured web scene as master. Keep loader fixes separable from property semantics. Document how to regenerate a package from a named source revision.
 - [ ] Write the smallest versioned manifest spec and a tiny synthetic golden package alongside its reader and writer. Specify package-relative resources, units, axes, origin, transforms, identifiers stable across re-export, bounds, material/image references and opening camera. Define required vs optional data. Validate both ends: reject path escapes, duplicate IDs, missing essentials, unsupported versions and invalid transforms. Test repeated display names and shared resources.
-- [ ] Register a read-only .maquette package type. Implement Files/Finder open, local and iCloud availability, scoped access through deferred reads, progress, cancellation, retry, replacement and close. Never write viewer state into the document. Test offline local open, incomplete download and switching documents mid-load.
+- [ ] Verify the read-only .maquette flow on hardware: Files/Finder open, local and iCloud availability, scoped access through deferred reads, progress, cancellation, retry, replacement and close. Never write viewer state into the document. Test offline local open, incomplete download and switching documents mid-load.
 
 ## 2. First usable miniature — ground, house, camera
 
