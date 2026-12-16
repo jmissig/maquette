@@ -10,6 +10,10 @@
       "Base",
     ],
   },
+  "packages": [
+    { "kind": "remote", "repository": "https://github.com/schwa/SceneSprockets", "version": { "branch": "main" } },
+    { "kind": "remote", "repository": "https://github.com/schwa/MetalSprockets", "version": { "branch": "main" } },
+  ],
   "files": [
     { "kind": "folder", "path": "Maquette", "target-membership": [ "Maquette" ] },
     {
@@ -30,6 +34,13 @@
         "compile-sources",
         "frameworks",
         "resources",
+      ],
+      "package-product-members": [
+        {"package": "SceneSprockets", "product-name": "SceneSprockets", "build-phase": {"build-phase": "frameworks"}},
+        {"package": "SceneSprockets", "product-name": "SceneSprocketsPBR", "build-phase": {"build-phase": "frameworks"}},
+        {"package": "SceneSprockets", "product-name": "MetalSprocketsGLTF", "build-phase": {"build-phase": "frameworks"}},
+        {"package": "SceneSprockets", "product-name": "MetalSprocketsLighting", "build-phase": {"build-phase": "frameworks"}},
+        {"package": "MetalSprockets", "product-name": "MetalSprockets", "build-phase": {"build-phase": "frameworks"}},
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",

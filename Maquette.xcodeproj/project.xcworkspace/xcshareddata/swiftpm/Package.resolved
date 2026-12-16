@@ -1,0 +1,222 @@
+{
+  "originHash" : "43a906839484b1e06d707b935804b95230339dd2494a068f4c73605aa2409ff6",
+  "pins" : [
+    {
+      "identity" : "basisuniversalmetal",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/BasisUniversalMetal",
+      "state" : {
+        "revision" : "002f03eae0e1b0cbb0f3deb3fed1ab2b5290b5a4",
+        "version" : "0.0.3"
+      }
+    },
+    {
+      "identity" : "geometrylite2d",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/GeometryLite2D",
+      "state" : {
+        "revision" : "542e05566f76d4248f95a43d13c1ff771acb32fd",
+        "version" : "0.0.4"
+      }
+    },
+    {
+      "identity" : "geometrylite3d",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/GeometryLite3D",
+      "state" : {
+        "revision" : "e678c093e8b3845c2721714c28a2767a7f37f7c5",
+        "version" : "0.3.1"
+      }
+    },
+    {
+      "identity" : "interaction3d",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/Interaction3D",
+      "state" : {
+        "revision" : "606b5053379ce7d26de13ebe5d95bd81ed87bc47",
+        "version" : "0.2.3"
+      }
+    },
+    {
+      "identity" : "metalcompilerplugin",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/MetalCompilerPlugin",
+      "state" : {
+        "revision" : "59c1aaf1dfa3183988decd9b9e49686f5d1c36c1",
+        "version" : "0.4.2"
+      }
+    },
+    {
+      "identity" : "metalsprockets",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/MetalSprockets",
+      "state" : {
+        "branch" : "main",
+        "revision" : "58d163a47f61720ee07b6ad6430364894400da81"
+      }
+    },
+    {
+      "identity" : "metalsprocketsaddons",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/MetalSprocketsAddOns",
+      "state" : {
+        "revision" : "050f1b36ade77d13dd1b457a1894ee3bf823625d",
+        "version" : "0.4.0"
+      }
+    },
+    {
+      "identity" : "metalsprocketsmaterialx",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/MetalSprocketsMaterialX",
+      "state" : {
+        "revision" : "c43eece4e9d9278abc4d9ed3838beb040be79717",
+        "version" : "0.1.0"
+      }
+    },
+    {
+      "identity" : "metalsprocketsparticles",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/MetalSprocketsParticles",
+      "state" : {
+        "revision" : "8e2153072fa4cc97550af952c4fa96ad174f68a9",
+        "version" : "0.2.1"
+      }
+    },
+    {
+      "identity" : "metalsupport",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/MetalSupport",
+      "state" : {
+        "revision" : "667d86e694e2f9d599c757152bbdf0d46cab63fe",
+        "version" : "1.0.7"
+      }
+    },
+    {
+      "identity" : "scenesprockets",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/SceneSprockets",
+      "state" : {
+        "branch" : "main",
+        "revision" : "21adc347c5e55aca98e646f4798288209e781022"
+      }
+    },
+    {
+      "identity" : "spacemouse",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/SpaceMouse",
+      "state" : {
+        "revision" : "6a75314f205b5b60481829fb0400c58e1dc6376c",
+        "version" : "0.0.2"
+      }
+    },
+    {
+      "identity" : "swift-algorithms",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-algorithms",
+      "state" : {
+        "revision" : "87e50f483c54e6efd60e885f7f5aa946cee68023",
+        "version" : "1.2.1"
+      }
+    },
+    {
+      "identity" : "swift-argument-parser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-argument-parser.git",
+      "state" : {
+        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+        "version" : "1.8.2"
+      }
+    },
+    {
+      "identity" : "swift-async-algorithms",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-async-algorithms",
+      "state" : {
+        "revision" : "13713a4ffdee8abd929f92568ee9462a46ae26e0",
+        "version" : "1.1.7"
+      }
+    },
+    {
+      "identity" : "swift-collections",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-collections.git",
+      "state" : {
+        "revision" : "1fafba0208bc3daf47ecd707fc41d2f40c4337e7",
+        "version" : "1.7.7"
+      }
+    },
+    {
+      "identity" : "swift-numerics",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-numerics.git",
+      "state" : {
+        "revision" : "0c0290ff6b24942dadb83a929ffaaa1481df04a2",
+        "version" : "1.1.1"
+      }
+    },
+    {
+      "identity" : "swift-syntax",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-syntax.git",
+      "state" : {
+        "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
+        "version" : "604.0.0"
+      }
+    },
+    {
+      "identity" : "swiftecs",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/SwiftECS",
+      "state" : {
+        "revision" : "514dd5e65530fc1461ef870b377d0238cb6b89db",
+        "version" : "0.2.0"
+      }
+    },
+    {
+      "identity" : "swiftformats",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/SwiftFormats",
+      "state" : {
+        "revision" : "073633367a7d69e206693377082ef36570345022",
+        "version" : "0.3.8"
+      }
+    },
+    {
+      "identity" : "swiftgltf",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/SwiftGLTF",
+      "state" : {
+        "revision" : "6d75539d60456554aa6395ec94bf114a977af178",
+        "version" : "1.0.7"
+      }
+    },
+    {
+      "identity" : "swiftjolt",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/SwiftJolt.git",
+      "state" : {
+        "revision" : "3382e3425c48596f3b659a6439789278f9cdcf4b",
+        "version" : "0.0.4"
+      }
+    },
+    {
+      "identity" : "swiftmesh",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/SwiftMesh",
+      "state" : {
+        "revision" : "6ee613b1e93e0432954cc271a542f3961310cc3a",
+        "version" : "0.1.0"
+      }
+    },
+    {
+      "identity" : "swiftply",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/SwiftPLY",
+      "state" : {
+        "revision" : "4b8558957e85f5e9d5c8ff7624ee1c7412ba74a8",
+        "version" : "0.0.2"
+      }
+    }
+  ],
+  "version" : 3
+}
