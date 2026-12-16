@@ -6,33 +6,27 @@
 
 Work in order within each dependency chain. Each **Review** asks Julian to judge a concrete result before we multiply the work; continue independent tasks while waiting. Record decisions in the package spec, tests or durable guidance, not just here.
 
-## 1. Establish the app and exporter together
+## 1. Next: try the miniature on iPad
 
-- [x] [Building export and import baseline](docs/export.md): Mac checker resolves both development branches. Synthetic and registered building stages imported. Full document contract, matched visual comparison and device verification remain open.
+- [ ] Get a signed build onto the target iPad and make the private 636 comparison package available in Files. Start with a local copy; repeat with iCloud Drive. Keep private assets out of git.
+- [ ] **Review with Julian:** open the wide view, orbit to the other roof slope, pinch into a window, pan while pinching, lift one finger and keep turning. Watch for jumps, check reset and compare against the [Mac review frames](docs/export.md#matched-lighting-reviews). Tune pivot, sensitivity, zoom limits, material detail and shadow softness.
+- [ ] Measure cold and warm time to first usable frame, peak memory and responsiveness during gestures. Check rotation, multitasking, toolbar accessibility and gesture alternatives. Verify pointer direction, pinch anchoring and resize on Mac; check the compact controls on iPhone.
+- [ ] Close and open a different package. Test Finder/Files handoff, offline local open, incomplete iCloud downloads, cancellation, retry and switching mid-load. Verify the old model releases its resources and cannot replace the new one.
 
-- [ ] **Decide with Julian:** identify the authoritative registered 636 assembly, current revision, reference views and target iPad. Pick a wide overview, close material detail and a room looking out a window. Save private reference frames at known aspect, camera and light. Identify the 1812 source separately; don't assume the same authoring pipeline.
-- [x] Resolve development branches in the app and check in matching revisions. Build for Mac and generic iOS. Register read-only packages and render exterior + shared with the authored camera and neutral lighting. First offscreen Mac frame inspected; this is not terrain or device acceptance.
-- [ ] Check picking APIs when adding interaction. Arrange signed iPad access early. Keep fixtures and logic tests runnable without a GPU; don't build a simulator renderer.
-- [ ] **Decide the exporter home and first payload.** Prefer a repeatable Blender export into a fresh staging directory and standard glTF geometry where the resolved importer preserves it. Reuse registered assembly and camera extraction work, not property-specific paths or a captured web scene as master. Keep loader fixes separable from property semantics. Document how to regenerate a package from a named source revision.
-- [ ] Write the smallest versioned manifest spec and a tiny synthetic golden package alongside its reader and writer. Specify package-relative resources, units, axes, origin, transforms, identifiers stable across re-export, bounds, material/image references and opening camera. Define required vs optional data. Validate both ends: reject path escapes, duplicate IDs, missing essentials, unsupported versions and invalid transforms. Test repeated display names and shared resources.
-- [ ] Verify the read-only .maquette flow on hardware: Files/Finder open, local and iCloud availability, scoped access through deferred reads, progress, cancellation, retry, replacement and close. Never write viewer state into the document. Test offline local open, incomplete download and switching documents mid-load.
+## 2. Prepare the site and package for larger models
 
-## 2. First usable miniature — ground, house, camera
-
-- [x] Export optional ground separately from the building and load it at the authored transform. Exercise a cropped site and a building-only fixture.
-- [ ] Add sky/background and review the exterior with everything needed to see through windows. Verify bounds, scale, north, winding, normals, color space and UVs against source. Start with one fixed overcast light rig so material and camera errors are distinguishable.
-- [ ] Attach scene roots at authored transforms. Show a preview or useful loading state, then interactive ground and sky, then the building. No auto-fit on late arrival. Draw on demand, coalesce input, pause when inactive and release resources on close.
-- [x] Implement orthographic opening pose, stable orbit, screen-space pan, anchored pinch/trackpad zoom, reset and menu alternatives. See [camera controls](README.md).
-- [ ] Check gesture handoffs, toolbar accessibility, resize, rotation and multitasking on devices. Verify pointer direction and pinch anchoring on a Mac trackpad.
-- [ ] **Review on iPad:** compare the wide and close views at matching scale. Does it feel like handling a miniature? Tune pivot, zoom limits, sensitivity, surface detail and shadow softness. Delay the house deliberately, move the camera and confirm nothing jumps when it arrives. Record first visible ground/house times on a separate uninterrupted run.
+- [ ] Audit the visible seam beside the driveway and the road connection against the registered Blender assembly. Check for missing, duplicated or misaligned surfaces before changing geometry. Reconcile the granite-chip exclusions, deck finishes and ceiling differences before promoting 636. Recheck both deck clearances and preserve the private source revision and export recipe.
+- [ ] Check scale, north, winding, normals, color space and UVs against the source. Review sky/background and views through glass under fixed overcast lighting. Save a matched room-to-window reference when the interior is available.
+- [ ] Extend the [v1 package contract](docs/export.md#draft-manifest-v1) with revision, origin/north, bounds, stable object IDs, semantic layers and resource references. Test repeated labels, shared resources and malformed packages against the exporter and reader. Check picking support before assigning selectable roles.
+- [ ] Show interactive ground before the house. Keep the authored framing and any camera changes when the house arrives. Deliberately delay it to check for jumps, then measure both stages without delays. Draw on demand, coalesce input and pause when inactive.
 
 ## 3. Grow to the neighborhood without losing the phone
 
-- [ ] Extend the exporter and manifest with independently loadable groups, dependencies, bounds, texture variants and optional detail levels. Map ground, exterior, shared inside/outside elements, neighborhood, surround, plants and on-demand interior to roles, not a fixed seven-file requirement. Export material and memory inventories.
+- [ ] Add stage dependencies, texture variants and optional detail levels. Map ground, exterior, shared inside/outside elements, neighborhood, surround, plants and on-demand interior to roles, not a fixed seven-file requirement. Export material and memory inventories.
 - [ ] Resolve external images relative to their payload. Check Meshopt support before requiring compression. Validate UV channel selection (including UV2 and invalid indices), vertex colors, normal maps, unlit/emissive surfaces, transparency, masked leaves, glass and clearcoat. Compare actual windows and foliage, not just successful imports. Fix producer errors upstream of the package.
-- [ ] Schedule decode off the UI actor, bound concurrent uploads, reuse textures and track ownership across stages. Apply current visibility before first draw. Fade arrivals, cancel stale work, keep useful partial scenes on failures and retry individual stages. Preserve temporary terrain edges until the surround replaces them.
+- [ ] Keep scene preparation off the UI actor where possible. Bound concurrent uploads, reuse textures and track ownership across stages. Apply current visibility before first draw. Fade arrivals, cancel stale work, keep useful partial scenes on failures and retry individual stages. Preserve temporary terrain edges until the surround replaces them.
 - [ ] Measure decoded and GPU memory, frame time and peak load on iPad and iPhone. Under pressure evict inactive detail before active rooms, restore the rim if needed, reduce future loads and allow re-entry. Verify one shared texture is released only after its last user. Don't infer resident cost from package size.
-- [ ] **Second property check:** export a minimal 1812 package now. Open both in succession without app changes. Check differing scale, orientation, missing optional stages and no leaked state. If sources aren't ready, use a second synthetic layout and keep real 1812 acceptance open.
+- [ ] **Second property check:** identify the authoritative 1812 source and export a minimal package. Open both in succession without app changes. Check differing scale, orientation, missing optional stages and no leaked state. If sources aren't ready, use a second synthetic layout and keep real 1812 acceptance open.
 - [ ] **Review:** compare near/far detail and navigation on actual hardware. Choose device budgets and what to simplify on iPhone before processing every texture or property.
 
 ## 4. Named places and perspective

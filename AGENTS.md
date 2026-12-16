@@ -42,6 +42,8 @@ Pocket Maquette owns the `.maquette` package. Design it for visual quality, perf
 
 ## Verification
 
+Before every push, check [TODO.md](TODO.md) against the outgoing changes. Keep only open work, including unverified device behavior. Remove completed or obsolete tasks; git history is the record.
+
 Choose checks to match the change. The workflow is still evolving: use Mac for fast visual iteration where useful and prioritize physical iPad review for the primary experience. Check iPhone separately when adapting controls or changing resource use.
 
 Check the scheme with `xcodebuild -list -project Maquette.xcodeproj`. For an unsigned native Mac build:
