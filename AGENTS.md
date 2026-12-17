@@ -16,7 +16,7 @@ Build a native architectural viewer for iPhone, iPad and Mac. Keep visionOS out 
 
 ## Platform and compiler policy
 
-- Target the latest shipping iOS, iPadOS and macOS. Do not lower deployment targets or add fallback paths for older releases. A newer beta SDK is not a reason to raise the minimum.
+- Target the latest shipping iOS, iPadOS and macOS (Apple silicon only). Do not lower deployment targets or add fallback paths for older releases. A newer beta SDK is not a reason to raise the minimum.
 - Use Swift 6 language mode, complete concurrency checking, strict memory safety and warnings as errors in Debug and Release. Fix diagnostics rather than weakening checks or suppressing them.
 - Keep MainActor isolation for UI. Give expensive decoding and scene preparation explicit execution boundaries; async alone does not move work off the main actor. Prefer safe APIs. Isolate unavoidable unsafe operations, especially GPU buffer access, and document the lifetime, bounds and synchronization guarantees at the call site. Do not use unchecked sendability just to satisfy the compiler.
 
@@ -51,6 +51,15 @@ Check the scheme with `xcodebuild -list -project Maquette.xcodeproj`. For an uns
 ```sh
 xcodebuild -project Maquette.xcodeproj -scheme Maquette -destination 'platform=macOS' \
   -derivedDataPath "$(mktemp -d)" CODE_SIGNING_ALLOWED=NO build
+```
+
+For Mac distribution changes, verify an **Any Mac** archive, not just the host build. The app’s architecture settings do not propagate to Swift package targets. Apply the macOS-only exclusion to the whole build so MetalSprocketsLighting does not compile for Intel (`Float16` is unavailable there):
+
+```sh
+XCODE_XCCONFIG_FILE="$PWD/ci_scripts/Mac.xcconfig" \
+  xcodebuild -project Maquette.xcodeproj -scheme Maquette -configuration Release \
+  -destination 'generic/platform=macOS' -disableAutomaticPackageResolution \
+  -archivePath "$(mktemp -d)/Maquette.xcarchive" CODE_SIGNING_ALLOWED=NO archive
 ```
 
 A build verifies compilation, not rendering. For visual changes inspect the scene on supported Metal hardware. Check texture placement, shadow direction, cutaways and picking against visible geometry as applicable. Verify touch, motion, frame pacing and memory on relevant physical devices; simulator or Mac results do not establish mobile behavior. Report what was actually exercised and what remains unverified.
