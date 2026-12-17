@@ -29,9 +29,17 @@ nonisolated struct Building: Decodable {
         }
     }
 
+    nonisolated struct Object: Decodable, Hashable {
+        let node: Int
+        let id: String
+        let assembly: String?
+        let layers, rooms, visibleOn: [String]?
+    }
+
     nonisolated struct Stage: Decodable {
         let id, file, sha256: String
         let meshNodes: Int
+        let objects: [Object]?
     }
 
     nonisolated struct Floor: Decodable, Identifiable, Hashable {
@@ -69,7 +77,20 @@ nonisolated struct Building: Decodable {
             }
         }
         var seen = Set<String>()
+        var objectIDs = Set<String>()
+        let floorIDs = Set((building.floors ?? []).map(\.id))
         for stage in building.stages {
+            var mapped = Set<Int>()
+            for object in stage.objects ?? [] {
+                let tags = [object.layers, object.rooms, object.visibleOn].compactMap { $0 }
+                let names = [object.id] + [object.assembly].compactMap { $0 } + tags.flatMap { $0 }
+                guard names.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
+                      object.node >= 0, mapped.insert(object.node).inserted, objectIDs.insert(object.id).inserted,
+                      tags.allSatisfy({ Set($0).count == $0.count }),
+                      floorIDs.isSuperset(of: object.visibleOn ?? []) else {
+                    throw PackageIssue("Invalid or duplicate object metadata.")
+                }
+            }
             guard Self.loadOrder.contains(stage.id) || stage.id == "interior",
                   seen.insert(stage.id).inserted, stage.file == stage.id + ".glb",
                   stage.meshNodes > 0, stage.sha256.utf8.count == 64,
@@ -119,6 +140,9 @@ nonisolated extension Building.Stage {
               buffers[0]["uri"] == nil,
               let nodes = doc["nodes"] as? [[String: Any]],
               nodes.count(where: { $0["mesh"] != nil }) == meshNodes else { throw malformed }
+        for object in objects ?? [] {
+            guard nodes.indices.contains(object.node), nodes[object.node]["mesh"] != nil else { throw malformed }
+        }
         if let images = doc["images"] {
             guard let records = images as? [[String: Any]],
                   records.allSatisfy({ $0["uri"] == nil && $0["bufferView"] != nil })

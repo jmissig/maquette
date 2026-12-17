@@ -13,9 +13,47 @@ import simd
 enum ReviewFrame {
     static let size = CGSize(width: 2560, height: 1440)
 
+    // Tools/fixture-room.py has five placements of the same cube mesh.
+    private static func checkRoom(_ scene: BuildingScene) throws {
+        guard let stage = scene.contents["shared"], stage.handles.count == 5,
+              Set(stage.original.opaqueInstances.map { $0.primitive.key }).count == 1 else {
+            throw PackageIssue("Expected a resident room with shared geometry.")
+        }
+        func hit(_ x: Float, _ z: Float = 0) -> Placement? {
+            let hits = scene.graph.hitTest(segmentFrom: [x, 5, z], to: [x, -5, z])
+            return hits.first.flatMap { scene.placement(for: $0.node.id) }
+        }
+        precondition(hit(-6)?.object?.id == "cushion" && hit(-6)?.selection == .assembly("sofa"))
+        precondition(hit(-3)?.selection == .assembly("sofa") && hit(6)?.object?.rooms == ["living"])
+        var edit = StageContents.Edit()
+        guard let floor = scene.floors.last, floor.cutY != nil else { throw PackageIssue("Expected entry floor.") }
+        func side(_ y: Float, _ z: Float) -> Bool {
+            !scene.graph.hitTest(segmentFrom: [-1.4, y, z], to: [1.4, y, z]).isEmpty
+        }
+        precondition(side(0.75, 0))
+        scene.selectFloor(floor)
+        precondition(side(0, 0) && !side(0.75, 0))
+        precondition(hit(6) == nil)
+        edit.offsets = [.object("chair-a"): [0, 0, 3], .assembly("sofa"): [0, 0, 3]]
+        try scene.apply(edit)
+        precondition(side(0, 3) && !side(0.75, 3))
+        precondition(hit(0) == nil && hit(0, 3)?.selection == .object("chair-a") && hit(3)?.selection == .object("chair-b"))
+        precondition(hit(-6, 3)?.selection == .assembly("sofa") && hit(-3, 3)?.selection == .assembly("sofa"))
+        precondition(hit(6) == nil && scene.selectedFloor == floor)
+        edit.hiddenLayers = ["furniture"]
+        try scene.apply(edit)
+        precondition(stage.picking.isEmpty)
+        guard let roof = scene.floors.first else { throw PackageIssue("Missing roof.") }
+        scene.selectFloor(roof)
+        precondition(stage.picking.count == 1 && hit(-6) == nil && hit(6)?.selection == .object("lamp"))
+        try scene.apply(.init())
+        precondition(stage.picking.count == 5 && hit(0)?.selection == .object("chair-a"))
+        print("Assembly, picking, shared mesh movement and visibility passed.")
+    }
+
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 let session = ModelSession(URL(fileURLWithPath: args[2]))
@@ -24,7 +62,7 @@ enum ReviewFrame {
                 let start = ContinuousClock.now
                 try await session.prepare { stage, scene in
                     print(stage.id, ContinuousClock.now - start, scene.graph.statistics.triangleCount,
-                          "triangles,", FrameMeter.footprint() ?? 0, "bytes")
+                          "triangles,", FrameMeter.footprint() ?? 0, "bytes, peak", FrameMeter.footprint(peak: true) ?? 0)
                     guard args[1] == "--render-stages" else { return }
                     if let preview {
                         guard simd_almost_equal_elements(preview.matrix, scene.framing.matrix, 0.0001),
@@ -36,6 +74,10 @@ enum ReviewFrame {
                     }
                 }
                 guard let scene = session.scene else { throw PackageIssue("No scene loaded.") }
+                if args[1] == "--check-room" {
+                    try checkRoom(scene)
+                    exit(0)
+                }
                 if args[1] == "--render-views" {
                     try views(scene, to: output)
                     exit(0)
@@ -124,6 +166,8 @@ enum ReviewFrame {
                       (scene.activeShadows == nil) == moving else {
                     throw PackageIssue("Lighting did not follow camera motion.")
                 }
+                let mask = scene.projection(for: camera, in: size).categoryBitMask
+                precondition(mask == (moving ? ResidentStage.motionMask : UInt.max))
                 if rotating {
                     camera.orbit(yawBy: mode == "spin" ? 2 * .pi / Float(steps) : 0.015, tiltBy: 0)
                 }
@@ -151,7 +195,7 @@ enum ReviewFrame {
                         encode.append(timing.workload * 1000)
                     }
                 } else if index == 0 && phase == "start" {
-                    print("first frame (opening stages, offscreen)", ContinuousClock.now - opened)
+                    print("first frame (opening stages, offscreen)", ContinuousClock.now - opened, "peak", FrameMeter.footprint(peak: true) ?? 0)
                 }
                 await Task.yield()
             }

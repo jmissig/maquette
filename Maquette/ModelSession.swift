@@ -41,6 +41,9 @@ import Observation
             }
             let asset = try await BuildingLoader.asset(stage, at: url)
             try Task.checkCancellation()
+            #if MAQUETTE_PROFILE
+            print("import", stage.id, "peak", FrameMeter.footprint(peak: true) ?? 0)
+            #endif
             let model: BuildingScene
             if let scene {
                 model = scene
@@ -50,7 +53,7 @@ import Observation
                 model = try BuildingScene(manifest.opening, environment: environment, floors: manifest.floors ?? [],
                                           hasSurround: manifest.stages.contains { $0.id == "surround" })
             }
-            try autoreleasepool { try model.attach(asset, stage: stage.id) }
+            try autoreleasepool { try model.attach(asset, stage: stage) }
             if stage.id == "ground" { groundTime = .now - start }
             if scene == nil { scene = model }
             try afterStage?(stage, model)

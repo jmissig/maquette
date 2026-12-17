@@ -29,6 +29,61 @@ def check_floors(floors):
                     'expected finite cutY in metres')
 
 
+def check_static(doc, objects=()):
+    if objects:
+        nodes = doc.get('nodes', [])
+        scenes = doc.get('scenes', [])
+        index = doc.get('scene', 0)
+        require(type(index) is int and 0 <= index < len(scenes), 'tagged stage requires a default scene')
+        active = set()
+        pending = list(scenes[index].get('nodes', []))
+        while pending:
+            i = pending.pop()
+            require(type(i) is int and 0 <= i < len(nodes) and i not in active, 'invalid scene hierarchy')
+            node = nodes[i]
+            if not node.get('extensions', {}).get('KHR_node_visibility', {}).get('visible', True):
+                continue
+            active.add(i)
+            pending.extend(node.get('children', []))
+        require(all(isinstance(obj, dict) and type(obj.get('node')) is int and obj['node'] in active
+                    for obj in objects), 'tagged node outside visible scene')
+    unsupported = {'KHR_materials_transmission', 'KHR_lights_punctual', 'EXT_mesh_gpu_instancing'}
+    require(not any(doc.get(key) for key in ('animations', 'cameras', 'skins'))
+            and not unsupported.intersection(doc.get('extensionsUsed', []))
+            and not any(unsupported.intersection(x.get('extensions', {}))
+                        for x in [doc] + doc.get('nodes', []) + doc.get('materials', []))
+            and not any(prim.get('targets') for mesh in doc.get('meshes', []) for prim in mesh['primitives']),
+            'tagged stages require static geometry without transmission, cameras, lights or GPU-instancing extensions')
+    children = [child for node in doc.get('nodes', []) for child in node.get('children', [])]
+    require(len(children) == len(set(children)), 'ambiguous object parent')
+    for scene in doc.get('scenes', []):
+        roots = scene.get('nodes', [])
+        require(len(roots) == len(set(roots)) and not set(roots).intersection(children), 'ambiguous root')
+
+
+def check_objects(stage, nodes, floors, seen):
+    mapped = set()
+    records = stage.get('objects', [])
+    require(isinstance(records, list), 'expected objects array')
+    for item in records:
+        require(isinstance(item, dict) and not set(item) - {
+            'node', 'id', 'assembly', 'layers', 'rooms', 'visibleOn'}, 'unknown object data')
+        node = item.get('node')
+        require(type(node) is int and 0 <= node < len(nodes) and 'mesh' in nodes[node]
+                and node not in mapped, 'invalid or duplicate object node')
+        mapped.add(node)
+        for name in ('id', 'assembly'):
+            if name == 'id' or name in item:
+                require(isinstance(item.get(name), str) and item[name].strip(), 'invalid object ID')
+        require(item['id'] not in seen, 'duplicate object ID')
+        seen.add(item['id'])
+        for key in ('rooms', 'layers', 'visibleOn'):
+            tags = item.get(key, [])
+            require(isinstance(tags, list) and all(isinstance(t, str) and t.strip() for t in tags)
+                    and len(set(tags)) == len(tags), 'invalid or repeated membership')
+        require(set(item.get('visibleOn', [])) <= floors, 'unknown floor')
+
+
 def check(folder):
     manifest = folder / 'manifest.json'
     require(not manifest.is_symlink(), 'linked manifest')
@@ -38,6 +93,7 @@ def check(folder):
     require(type(yaw) in (int, float) and -360 <= yaw <= 360, 'invalid front yaw')
     check_floors(data.get('floors', []))
     ids = set()
+    objects = set()
     for stage in data['stages']:
         key = stage['id']
         require(re.fullmatch('[a-z][a-z0-9-]*', key) and key not in ids, 'invalid or duplicate ID')
@@ -61,6 +117,9 @@ def check(folder):
             doc = json.loads(f.read(length))
         require(all('uri' not in x for k in ('images', 'buffers') for x in doc.get(k, [])), 'external URI')
         require(sum('mesh' in n for n in doc['nodes']) == stage['meshNodes'] > 0, 'mesh count')
+        if stage.get('objects'):
+            check_static(doc, stage['objects'])
+        check_objects(stage, doc['nodes'], {f['id'] for f in data.get('floors', [])}, objects)
         channels = set()
         for mesh in doc['meshes']:
             for prim in mesh['primitives']:

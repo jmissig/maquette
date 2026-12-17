@@ -45,7 +45,25 @@ def write_stage(folder, role, objects, paint):
     if count != len(objects):
         raise ValueError(f'{role}: {count} mesh nodes for {len(objects)} source meshes')
     print(role, count, 'meshes;', len(doc.get('images', [])), 'images')
-    return dict(id=role, file=path.name, sha256=digest(path), meshNodes=count)
+    payload = dict(id=role, file=path.name, sha256=digest(path), meshNodes=count)
+    # Join names only in this export; never persist them as identity.
+    records = []
+    for obj in objects:
+        if 'maquette_id' not in obj:
+            continue
+        matches = [i for i, n in enumerate(doc['nodes']) if 'mesh' in n and n.get('name') == obj.name]
+        if len(matches) != 1:
+            raise ValueError(f'{obj.name}: ambiguous exported object')
+        record = dict(node=matches[0], id=obj['maquette_id'])
+        if 'maquette_assembly' in obj:
+            record['assembly'] = obj['maquette_assembly']
+        for key in ('rooms', 'layers', 'visibleOn'):
+            if 'maquette_' + key in obj:
+                record[key] = json.loads(obj['maquette_' + key])
+        records.append(record)
+    if records:
+        payload['objects'] = records
+    return payload
 
 
 def opening_frame(scene, camera):
@@ -169,6 +187,16 @@ def main(destination, camera=None, collections=None, ground=None, floors=None, f
             raise ValueError('Building changed during copy')
         payloads.append(stage)
     manifest['stages'] = payloads
+    object_ids = set()
+    for stage in payloads:
+        if 'objects' not in stage:
+            continue
+        with (out / stage['file']).open('rb') as f:
+            size = struct.unpack('<4sIII4s', f.read(20))[3]
+            doc = json.loads(f.read(size))
+            checks['check_static'](doc, stage['objects'])
+            nodes = doc['nodes']
+        checks['check_objects'](stage, nodes, {f['id'] for f in manifest.get('floors', [])}, object_ids)
     # A failed export has no manifest and cannot be opened as a finished package.
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2, allow_nan=False) + '\n')
 

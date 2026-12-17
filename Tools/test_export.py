@@ -3,13 +3,38 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check import check, check_floors
+from check import check, check_floors, check_objects, check_static
 from ground import light_paint
 from recipe import matching_frame, validate
 from uv import compact
 
 
 class ExportTests(unittest.TestCase):
+    def test_tagged_stages(self):
+        doc = dict(scenes=[dict(nodes=[0])], nodes=[dict(children=[1]), dict(mesh=0), dict(mesh=1)])
+        check_static(doc, [dict(node=1)])
+        with self.assertRaises(ValueError):
+            check_static(doc, [dict(node=2)])
+        doc['nodes'][0]['extensions'] = {'KHR_node_visibility': {'visible': False}}
+        with self.assertRaises(ValueError):
+            check_static(doc, [dict(node=1)])
+        check_static({'materials': [{'alphaMode': 'BLEND'}]})
+        for doc in ({'materials': [{'extensions': {'KHR_materials_transmission': {}}}]},
+                    {'extensionsUsed': ['KHR_materials_transmission']}, {'nodes': [{'children': [1, 1]}]}):
+            with self.assertRaises(ValueError):
+                check_static(doc)
+
+    def test_objects(self):
+        chair = dict(node=1, id='chair', assembly='set', rooms=['room'], layers=['furniture'], visibleOn=['ground'])
+        nodes = [{}, {'mesh': 0}, {'mesh': 0}]
+        check_objects(dict(objects=[chair]), nodes, {'ground'}, set())
+        for change in (dict(node=0), dict(node=3), dict(node=True), dict(id=' '), dict(visibleOn=['x']),
+                       dict(rooms='X'), dict(layers=['a', 'a']), dict(other='secret')):
+            with self.assertRaises(ValueError):
+                check_objects(dict(objects=[dict(chair, **change)]), nodes, {'ground'}, set())
+        with self.assertRaises(ValueError):
+            check_objects(dict(objects=[chair, dict(chair, node=2)]), nodes, {'ground'}, set())
+
     def test_property_recipes(self):
         plan = json.loads(Path(__file__).with_name('fixture-recipe.json').read_text())
         validate(plan)

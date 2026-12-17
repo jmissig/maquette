@@ -25,6 +25,17 @@ struct ReaderChecks {
             do { _ = try attempt() } catch { print("Rejected:", name); return }
             fatalError("Accepted invalid input: \(name)")
         }
+        var tagged = stage
+        let part: [String: Any] = ["id": "pad", "node": 0, "assembly": "sofa", "layers": ["furniture"]]
+        tagged["objects"] = [part]
+        let room = try read(stages: [tagged])
+        precondition(room.stages.first?.objects?.first?.assembly == "sofa")
+        for bad in [["node": -1], ["id": " "], ["layers": ["a", "a"]], ["visibleOn": ["missing"]]] as [[String: Any]] {
+            tagged["objects"] = [part.merging(bad) { _, new in new }]
+            reject("invalid object", try read(stages: [tagged]))
+        }
+        tagged["objects"] = [part, part]
+        reject("duplicate mapping", try read(stages: [tagged]))
         var ground = stage
         ground["id"] = "ground"
         ground["file"] = "ground.glb"

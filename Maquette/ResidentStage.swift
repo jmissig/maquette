@@ -17,6 +17,10 @@ nonisolated final class ResidentStage {
         switch stage {
         case "ground": Int.min / 2 - 2
         case "rim": Int.min / 2 - 1
+        case "exterior": -4_000_000
+        case "shared": -3_000_000
+        case "interior": -2_000_000
+        case "neighborhood": -1_000_000
         case "surround": -2
         case "plants": -1
         default: nil
@@ -24,7 +28,6 @@ nonisolated final class ResidentStage {
     }
 
     static let motionMask: UInt = 1
-    private static let casterMask: UInt = 2
     let model: PBRModel
     let order: Int
     private let bounds: [(Int, BoundingBox3D)]
@@ -42,43 +45,6 @@ nonisolated final class ResidentStage {
         print("resident", order, "nodes", bounds.count, "instances", model.opaqueInstances.count,
               "batches", model.opaqueBatches.count)
         #endif
-    }
-
-    @MainActor func makeNode(label: String) -> SceneGraph.Node {
-        let root = SceneGraph.Node(label: label)
-        var casters: [PBRModel.Primitive.Key: MetalMesh] = [:]
-        for instance in model.opaqueInstances {
-            let primitive = instance.primitive
-            let caster: MetalMesh
-            if let cached = casters[primitive.key] {
-                caster = cached
-            } else {
-                // SceneSprockets 21adc347 positionBounds ignores suballocation
-                // offsets. Give the graph zero-based positions and both UV sets
-                // for masked shadows. The main draw keeps the original buffers.
-                var source = primitive.mesh.cpuReadable()
-                source.vertexDescriptor.attributes.removeAll {
-                    $0.semantic != .position && $0.semantic != .texcoord(0) && $0.semantic != .texcoord(1)
-                }
-                caster = MetalMesh(device: source.vertexBuffer.device, attributes: source.vertexAttributeData(),
-                                   submeshes: [.init(indices: source.submeshes[0].indices,
-                                                     primitiveType: primitive.primitiveType)])
-                casters[primitive.key] = caster
-            }
-            let surface = ResidentSurface(stage: self, material: PBRSceneMaterial(instance.material))
-            let node = SceneGraph.Node(transform: .init(storing: instance.worldMatrix),
-                                       content: .mesh(caster, material: surface))
-            #if MAQUETTE_PROFILE
-            precondition(node.meshBounds == primitive.bounds, "Shadow geometry differs from the PBR slice")
-            #endif
-            // Keep a single representative per stage for camera motion.
-            // The rest are only required to feed the stationary shadow pass.
-            // Every entry remains in the graph for bounds, statistics and picking.
-            if !root.children.isEmpty { node.categoryBitMask = Self.casterMask }
-            node.renderingOrder = order
-            root.addChild(node)
-        }
-        return root
     }
 
     func draw(context: RenderContext, lighting: PBRMaterialRenderer) -> AnyElement {

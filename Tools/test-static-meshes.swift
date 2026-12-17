@@ -11,7 +11,7 @@ import SwiftGLTF
         candidate.materials = [.init(alphaMode: .MASK), .init(alphaMode: .OPAQUE)]
         precondition(candidate.supportsResidentGeometry)
         candidate.materials.append(.init(alphaMode: .BLEND))
-        precondition(!candidate.supportsResidentGeometry)
+        precondition(candidate.supportsResidentGeometry)
         candidate = original
         candidate.extensionsUsed = ["KHR_materials_transmission"]
         precondition(!candidate.supportsResidentGeometry)

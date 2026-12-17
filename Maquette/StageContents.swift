@@ -1,0 +1,157 @@
+import Foundation
+import GeometryLite3D
+import Metal
+import MetalSprocketsPBR
+import MetalSupport
+import SceneSprockets
+import SceneSprocketsPBR
+import SwiftMesh
+import simd
+
+/// Stage-local source handles survive a new section or draw order. Only an
+/// authored ID may cross the document boundary.
+struct Placement: Hashable {
+    let stage: String
+    let node: Int
+    let object: Building.Object?
+    enum Selection: Hashable {
+        case assembly(String), object(String)
+    }
+    var selection: Selection? {
+        guard let object else { return nil }
+        return object.assembly.map(Selection.assembly) ?? .object(object.id)
+    }
+}
+
+/// Original geometry and graph meshes are immutable. A structural edit prepares
+/// a new list of placements; previously submitted frames keep their old snapshot.
+final class StageContents {
+    let label: String
+    let order: Int
+    let original: PBRModel
+    let handles: [Int: Placement]
+    private let graphMeshes: [PBRModel.Primitive.Key: MetalMesh]
+    let root = SceneGraph.Node()
+    private(set) var picking: [SceneGraph.Node.ID: Placement] = [:]
+
+    init(_ model: PBRModel, stage: Building.Stage, order: Int) throws {
+        label = stage.id
+        self.order = order
+        original = model
+        let tags = Dictionary(uniqueKeysWithValues: (stage.objects ?? []).map { ($0.node, $0) })
+        var meshes: [PBRModel.Primitive.Key: MetalMesh] = [:]
+        var placements: [Int: Placement] = [:]
+        for item in model.blendedInstances + model.opaqueInstances {
+            let index = item.nodeIndex
+            placements[index] = Placement(stage: stage.id, node: index, object: tags[index])
+            let primitive = item.primitive
+            guard meshes[primitive.key] == nil else { continue }
+            // SceneSprockets 21adc347 bounds and graph packing expect zero
+            // offsets. Glass needs all channels; casters only positions and UV.
+            meshes[primitive.key] = autoreleasepool {
+                var source = primitive.mesh.cpuReadable()
+                if !item.material.isBlended {
+                    source.vertexDescriptor.attributes.removeAll {
+                        $0.semantic != .position && $0.semantic != .texcoord(0) && $0.semantic != .texcoord(1)
+                    }
+                }
+                return MetalMesh(device: source.vertexBuffer.device,
+                    attributes: source.vertexAttributeData(), submeshes: [
+                        .init(indices: source.submeshes[0].indices, primitiveType: primitive.primitiveType)
+                    ])
+            }
+        }
+        guard tags.keys.allSatisfy({ placements[$0] != nil }) else {
+            throw PackageIssue("Object metadata references a missing placement.")
+        }
+        handles = placements
+        graphMeshes = meshes
+    }
+
+    struct Edit {
+        var hiddenLayers: Set<String> = []
+        var offsets: [Placement.Selection: SIMD3<Float>] = [:]
+    }
+
+    struct Snapshot {
+        var children: [SceneGraph.Node] = []
+        var picking: [SceneGraph.Node.ID: Placement] = [:]
+    }
+
+    func prepare(_ edit: Edit, floor: Building.Floor?) throws -> Snapshot {
+        var result = Snapshot()
+        var sectionOrder = order + 1
+        var sectionVertices = 0
+        var pose = original.restPose
+        for (index, handle) in handles {
+            guard let key = handle.selection, let delta = edit.offsets[key] else { continue }
+            pose.worldMatrices[index].columns.3 += SIMD4(delta, 0)
+        }
+        var builder = PBRModelBuilder(device: original.instanceBuffer.device, restPose: pose)
+        var opaque: [(SceneGraph.Node, MetalMesh, PBRSceneMaterial)] = []
+        for item in original.opaqueInstances + original.blendedInstances {
+            guard let handle = handles[item.nodeIndex], let mesh = graphMeshes[item.primitive.key],
+                  pose.isVisible(item.nodeIndex) else { continue }
+            if let layers = handle.object?.layers, !edit.hiddenLayers.isDisjoint(with: layers) { continue }
+            let matrix = pose.worldMatrices[item.nodeIndex] * item.instanceMatrix
+            var section: MetalMesh?
+            if let floor, let y = floor.cutY {
+                if let membership = handle.object?.visibleOn {
+                    guard membership.contains(floor.id) else { continue }
+                } else {
+                    let box = item.primitive.bounds.transformed(by: matrix)
+                    if box.min.y > y { continue }
+                    if box.max.y > y, item.primitive.primitiveType == .triangle {
+                        let normal = SIMD3(matrix.columns.0.y, matrix.columns.1.y, matrix.columns.2.y)
+                        guard let cut = item.primitive.mesh.cpuReadable().section(normal: normal, limit: y - matrix.columns.3.y) else { continue }
+                        section = cut
+                    }
+                }
+            }
+            let node = SceneGraph.Node(transform: .init(storing: matrix))
+            #if MAQUETTE_PROFILE
+            precondition(mesh.bounds == item.primitive.bounds)
+            #endif
+            let material = PBRSceneMaterial(item.material)
+            if item.material.isBlended || section != nil {
+                // One global glass list at zero. Crossings alone use the
+                // ordinary graph renderer; no second copy in the stage draw.
+                node.content = .mesh(section ?? mesh, material: material)
+                if let section, !item.material.isBlended {
+                    if sectionVertices + section.vertexCount > BuildingScene.vertexBudget {
+                        sectionOrder += 1
+                        sectionVertices = 0
+                    }
+                    sectionVertices += section.vertexCount
+                    node.renderingOrder = sectionOrder
+                } else {
+                    node.renderingOrder = 0
+                }
+            } else {
+                node.renderingOrder = order
+                if !opaque.isEmpty { node.categoryBitMask = 2 }
+                opaque.append((node, mesh, material))
+                builder.addInstance(item.primitive, material: item.material, node: item.nodeIndex,
+                                    instanceMatrix: item.instanceMatrix)
+            }
+            result.children.append(node)
+            result.picking[node.id] = handle
+        }
+        if !opaque.isEmpty {
+            let unchanged = opaque.count == original.opaqueInstances.count
+                && original.blendedInstances.isEmpty && edit.offsets.isEmpty
+            let model = unchanged ? original : try builder.build()
+            let resident = ResidentStage(model: model, order: order)
+            for (node, mesh, material) in opaque {
+                node.content = .mesh(mesh, material: ResidentSurface(stage: resident, material: material))
+            }
+        }
+        return result
+    }
+
+    func publish(_ snapshot: Snapshot) {
+        root.removeAllChildren()
+        for node in snapshot.children { root.addChild(node) }
+        picking = snapshot.picking
+    }
+}

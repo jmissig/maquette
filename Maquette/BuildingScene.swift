@@ -44,9 +44,47 @@ import simd
     private(set) var selectedFloor: Building.Floor?
     private let section = FloorSection()
 
+    private let fallback = SceneGraph.Node(label: "Sectionable meshes")
+    private(set) var contents: [String: StageContents] = [:]
+    private var edits = StageContents.Edit()
+    private(set) var sectionError: String?
+
+    // Resolve full-graph hits, not SceneView's motion-filtered hit list.
+    func placement(for id: SceneGraph.Node.ID) -> Placement? {
+        for stage in contents.values {
+            if let handle = stage.picking[id] { return handle }
+        }
+        return nil
+    }
+
+    func apply(_ edit: StageContents.Edit) throws {
+        try update(edit, floor: selectedFloor)
+    }
+
+    private func update(_ edit: StageContents.Edit, floor: Building.Floor?) throws {
+        var pending: [(StageContents, StageContents.Snapshot)] = []
+        let changed = edits.hiddenLayers.symmetricDifference(edit.hiddenLayers)
+        for stage in contents.values {
+            let building = ["shared", "exterior", "interior"].contains(stage.label)
+            guard (building && selectedFloor != floor) || stage.handles.values.contains(where: {
+                if let layers = $0.object?.layers, !changed.isDisjoint(with: layers) { return true }
+                guard let key = $0.selection else { return false }
+                return edits.offsets[key] != edit.offsets[key]
+            }) else { continue }
+            pending.append((stage, try stage.prepare(edit, floor: building ? floor : nil)))
+        }
+        for (stage, snapshot) in pending { stage.publish(snapshot) }
+        edits = edit
+    }
+
     func selectFloor(_ floor: Building.Floor) {
         guard floor != selectedFloor, floors.contains(floor) else { return }
-        section.apply(cutY: floor.cutY, to: house)
+        do { try update(edits, floor: floor) } catch {
+            sectionError = error.localizedDescription
+            return
+        }
+        sectionError = nil
+        section.apply(cutY: floor.cutY, to: fallback)
         selectedFloor = floor
         updateTerrain()
     }
@@ -59,6 +97,7 @@ import simd
         let pose = try opening.transform()
         let root = SceneGraph.Node(label: "Building")
         root.addChild(house)
+        house.addChild(fallback)
         root.addChild(site)
         let initial = OrbitCamera(opening: pose, width: opening.width, height: opening.height,
                                   buildingCenter: .zero, frontYaw: opening.frontYaw ?? 0, hasSurround: hasSurround)
@@ -102,7 +141,7 @@ import simd
     // Transparent surfaces stay at zero, after all opaque geometry.
     // A million 80-byte PBR vertices per batch keeps the temporary arrays
     // near 80 MB each without creating a batch for every draw. Never split a mesh.
-    private static let vertexBudget = 1_000_000
+    static let vertexBudget = 1_000_000
     private var opaqueOrder = Int.min / 2
     private var batchVertices = 0
 
@@ -125,18 +164,24 @@ import simd
         }
     }
 
-    func attach(_ asset: GLTFAsset, stage: String) throws {
+    func attach(_ asset: GLTFAsset, stage info: Building.Stage) throws {
+        let stage = info.id
         let node: SceneGraph.Node
         if let order = ResidentStage.order(for: stage), asset.container.document.supportsResidentGeometry,
-           asset.blendedInstances.isEmpty, !asset.hasTransmission {
-            node = ResidentStage(model: asset.model, order: order).makeNode(label: stage)
+           !asset.hasTransmission {
+            let storage = try StageContents(asset.model, stage: info, order: order)
+            let floor = ["shared", "exterior", "interior"].contains(stage) ? selectedFloor : nil
+            storage.publish(try storage.prepare(edits, floor: floor))
+            contents[stage] = storage
+            node = storage.root
         } else {
+            guard info.objects?.isEmpty != false else { throw PackageIssue("Object tags require a static stage.") }
             node = try ModelFile.load(asset).node
             boundPackingScratch(in: node, isPlantStage: stage == "plants")
         }
-        let building = stage == "exterior" || stage == "shared"
+        let building = stage == "exterior" || stage == "shared" || stage == "interior"
         if building {
-            house.addChild(node)
+            (contents[stage] == nil ? fallback : house).addChild(node)
         } else {
             site.addChild(node)
             if stage == "rim" { rim = node }

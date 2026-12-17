@@ -21,7 +21,7 @@ import SwiftUI
 
     // The kernel writes at most the supplied count of integer_t words into this
     // stack value. The rebound pointer is valid only for the synchronous call.
-    static func footprint() -> UInt64? {
+    static func footprint(peak: Bool = false) -> UInt64? {
         var info = task_vm_info_data_t()
         let words = MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.stride
         var count = mach_msg_type_number_t(words)
@@ -30,7 +30,7 @@ import SwiftUI
                 unsafe task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), buffer, &count)
             }
         }
-        return code == KERN_SUCCESS ? info.phys_footprint : nil
+        return code == KERN_SUCCESS ? (peak ? UInt64(clamping: info.ledger_phys_footprint_peak) : info.phys_footprint) : nil
     }
 }
 

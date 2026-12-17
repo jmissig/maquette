@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "camera": "Camera",
+  "building": {"shared": ["Collection"]},
+  "floors": [{"id": "roof", "label": "Roof"}, {"id": "entry", "label": "G", "cutY": 0.5}]
+}

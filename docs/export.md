@@ -179,7 +179,27 @@ every primitive using that material has exactly that one UV set.
 
 Read manifest.json last in the export process, first in the viewer. Geometry is metres, right-handed glTF Y-up, Blender (x,y,z) → (x,z,−y). opening.cameraToWorld is a row-major 4×4 matrix acting on column vectors, local forward −Z and up +Y. width and height give the orthographic frame in metres. Each stages entry has a unique id, file (id plus .glb), sha256 and meshNodes. Require at least one exterior or shared stage. Optional ground uses the same coordinates and never defines a separate camera fit. Include shared in both views; combine it with exterior outside or interior inside, not both alternatives together.
 
-Only render-enabled meshes from the requested collections participate. The current input adapter maps skin68 site/both/rooms to exterior/shared/interior; missing means both. This legacy tag is not a runtime requirement. Export no arbitrary custom properties. Before adding picking, explicitly whitelist stable authored IDs and semantic layers; neither Blender display names nor node order is a persistent ID. Before full document support add origin/north, bounds, revision, resource policy and required-stage semantics. Keep private paths out of public manifests.
+Only render-enabled meshes from the requested collections participate. The current input adapter maps skin68 site/both/rooms to exterior/shared/interior; missing means both. This legacy tag is not a runtime requirement. Export no arbitrary custom properties. Neither Blender display names nor node order is a persistent ID. Before full document support add origin/north, bounds, revision, resource policy and required-stage semantics. Keep private paths out of public manifests.
+
+### Optional static object metadata
+
+Set `maquette_id` (a unique nonempty string per authored part) on Blender mesh objects.
+Only these objects opt in. Use `maquette_assembly` to group parts under a stable selection
+and movement ID; preserve their relative placement. `maquette_rooms`, `maquette_layers`
+and `maquette_visibleOn` are JSON arrays encoded as string properties. Layers and rooms
+can overlap. For house sections, `visibleOn` explicitly lists the cut floors on which
+the *whole* object survives. Omit it on crossing walls and stairs for geometric clipping.
+The uncut view always restores all floors. Ordinary layer visibility still applies.
+
+A stage may carry e.g. `"objects":[{"node":2,"id":"pad","assembly":"sofa","layers":["furniture"],"rooms":["living"],"visibleOn":["entry"]}]`.
+The node is a local index in the matching hashed GLB, not a durable key. All primitives of
+that placement map to the same record. Untagged placements have only ephemeral handles.
+Only static, non-transmissive stages support tags; keep unsupported assets untagged.
+The exported world transform includes the parent chain. This is not an editable rig.
+
+Run the Blender example above with `Tools/fixture-room.py` and `--recipe Tools/fixture-room.json` instead of `Tools/fixture.py` and the parcel recipe
+and a fresh output. Run the profile-enabled Mac executable with
+`--check-room "$work/Room.maquette" test` to verify picking and shared placements.
 
 ### Floors and elevations
 

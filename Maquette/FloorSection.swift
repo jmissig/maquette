@@ -36,7 +36,7 @@ final class FloorSection {
     }
 }
 
-private extension MetalMesh {
+extension MetalMesh {
     /// The loader expands the static PBR channels to tightly packed floats.
     /// Only crossing triangles need new vertices; interpolate all channels
     /// with the same edge fraction to keep UVs, normals and colors aligned.
@@ -97,7 +97,7 @@ private extension MetalMesh {
     }
 }
 
-private extension MetalMesh.VertexAttributeData {
+extension MetalMesh.VertexAttributeData {
     func scalar(_ i: Int) -> Float {
         let lo = UInt32(bytes[i]) | UInt32(bytes[i + 1]) << 8
         let hi = UInt32(bytes[i + 2]) | UInt32(bytes[i + 3]) << 8
