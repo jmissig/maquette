@@ -21,12 +21,12 @@ python3 Tools/check.py "$work/Test.maquette"
 swift run --package-path Tools/SceneCheck SceneCheck "$work/Test.maquette"/*.glb
 ```
 
-For a registered building, set SOURCE to the .blend file and OPENING to an unshifted orthographic camera. Supply exact top-level building collections (not the whole scene). Example collection names for the current Smallest assembly:
+For a registered building, set SOURCE to the .blend file and OPENING to an unshifted orthographic camera. Supply exact top-level building collections (not the whole scene). Example collection names for a building assembly:
 
 ```sh
 "$BLENDER" -b --factory-startup --disable-autoexec "$SOURCE" --python-exit-code 1 \
   -P Tools/export.py -- "$work/Study.maquette" "$OPENING" \
-  "01 Klopf converted" "04 Cabin dressing"
+  "Architecture" "Furnishings"
 python3 Tools/check.py "$work/Study.maquette"
 swift run --package-path Tools/SceneCheck SceneCheck "$work/Study.maquette"/*.glb
 ```
@@ -91,19 +91,12 @@ guard, not proof of registration: compare common control points and contacts too
 
 ### Two different source patterns
 
-- **636:** read Shared Site Model → Revision recipe, Cutaway (including later shallow-base
-  and fitted-lid amendments) and Staged WebGL. The normal assembly supplies the building;
-  Below grade supplies the alternate clipped surface, roads, section and cobbles. Use the
-  actual 80 m radius rim and −19 m display base, not the old −40 m depth, a new square or
-  a second full terrain underneath. Audit paint for absent-house shadows and duplicate
-  approaches. Check granite chips at both decks and lid breakthrough independently.
-  Soil bands are illustrative, not measurements. Keep presentation adjustments private.
-- **1812:** start with Site Model → Source Index and the current site model's embedded
-  registration and landscape notes. Use the parcel and current no-pool infill, not the
-  historical terrain snapshot. Preserve the local datum and distinguish slab from finish.
-  Imperial display is not a conversion instruction. The first test uses six architectural
-  collections, one terrain mesh and a recipe camera, not the separate room review scenes.
-  It is a shell check, not an approved model, landscape or floor list.
+- **Multi-file site:** combine the registered building with its authored ground
+  and section. Check for duplicate roads, painted shadows and soil breaking
+  through the surface. Don't stack full and clipped terrain.
+- **Single parcel:** verify the source revision, datum and units. Select the
+  approved building and landscape collections; exclude design alternatives
+  and room review scenes. Verify whole-object roof removal separately.
 
 ## Optional ground
 
@@ -160,10 +153,9 @@ rejects unsupported encodings. A legacy −1 binding is mapped to UV0 only when
 every primitive using that material has exactly that one UV set.
 
 - `ground` owns the local surface. Optional `rim` depends on it: use a separate
-  edge only, not a second grade. The rim stays visible until `surround` attaches
-  successfully. A cut and an elevation hide **all** site stages.
-- `neighborhood` owns other buildings and connecting roads. `surround` owns the outer
-  terrain; it enables the extended zoom and depth range. `plants` owns vegetation.
+  edge only, not a second grade. Keep the local grade and driveway in `ground`.
+- `neighborhood` owns other buildings and roads. `surround` owns outer terrain
+  and enables the extended zoom and depth range. `plants` owns vegetation.
   None refits the house camera. These optional ids require the site-aware reader;
   v0.2 rejects them. Building-only and disk-only documents remain valid.
 - Check driveway/road contact, both deck footprints and temporary edge fit. Inspect
@@ -174,6 +166,68 @@ every primitive using that material has exactly that one UV set.
   `--render-stages` to check that a moved camera stays put during attachment.
   Compare the same base document and environment under `--profile-model` before
   choosing a lower-detail variant. Record source revision and hashes privately.
+
+### Authoring site visibility
+
+The model decides what remains on each Iso floor. Any site stage (`ground`, `rim`,
+`neighborhood`, `surround`, `plants`) can carry `"visibleOn":["top","loft"]`.
+Use exact floor IDs, **including the opening floor**. Within a site stage the same
+field on an object further restricts it. Stage, object, season and user filters
+must all pass. Omission means no floor restriction; do not use an empty list.
+An unconfigured rim remains a loading fallback until a visible surround attaches.
+Give the rim explicit membership to override that default. The viewer never
+calculates a site radius or cuts scenery at the building's cut height. 2D drawings
+and eye-level cuts still suppress the site.
+
+For Blender ground, set `maquette_visibleOn` to a JSON list encoded as a string.
+A site-only record like `{"node":4,"visibleOn":["entry"]}` needs no durable ID.
+It is scoped to the hashed GLB, not selectable by an invented name. Other metadata
+requires an authored ID. Give alternate ground surfaces disjoint lists. Don't
+expect a shallow grade that was never exported to appear.
+
+For an assembled site, apply a private recipe to the **original, unfiltered**
+package. For example, a model with floor IDs top, loft and entry might use:
+
+```json
+{"version":1,"stages":{
+  "rim":{"visibleOn":["loft","entry"]},
+  "surround":{"visibleOn":["top"]},
+  "neighborhood":{"outsideRim":["top"]},
+  "plants":{"outsideRim":["top"]}
+}}
+```
+
+```sh
+python3 Tools/site_visibility.py "$work/Site.maquette" "$RULES" "$work/Study.maquette"
+```
+
+This writes a new package, verifies stage hashes and changes only the manifest.
+`outsideRim` is an optional **export-only** shortcut for flat static GLBs:
+the horizontal rim bounds define an ellipse. Outside plants (pivot or baked
+bounds center) and neighborhood placements not wholly inside it receive the
+specified floor list. Split long roads and use separate plant nodes. Existing
+authored object membership wins; seasonal data is retained. To show the wider
+world on Loft too, include loft in the surround and both outside lists and
+remove it from the rim. Omit the shortcut entirely for non-elliptical sites.
+Compare `--render-views` on both packages; inspect the wide Iso cut, each floor,
+the clear 2D plans, and restoration of the original scene.
+
+### Possible direction: camera-aware visibility
+
+**Proposal only — not a manifest field.** Today the viewer suppresses the site
+in 2D and on eye-level cuts. A future `visibleWhen` on a stage or object could
+let an author choose, for example, to keep parcel lines in one home's overhead
+plan but omit them in another.
+
+```json
+{"visibleWhen":{"modes":["iso","perspective","gyro"],"floors":["roof","loft"],"seasons":["summer"]}}
+```
+
+Match any value within each list and require every specified list to match.
+An omitted condition imposes no restriction. Before adoption, decide whether
+overhead and individual elevations need separate identifiers, how to express
+alternative combinations, and whether this replaces `visibleOn` and `seasons`.
+Keep using the current fields for exports until those questions are settled.
 
 ## Draft manifest v1
 
@@ -221,12 +275,12 @@ or with a registered northern study table for the 5 PM summer/winter contrast ch
 ### Optional static object metadata
 
 Set `maquette_id` (a unique nonempty string per authored part) on Blender mesh objects.
-Only these objects opt in. Use `maquette_assembly` to group parts under a stable selection
+Only these objects receive persistent identity. Use `maquette_assembly` to group parts under a stable selection
 and movement ID; preserve their relative placement. `maquette_rooms`, `maquette_layers`
 and `maquette_visibleOn` are JSON arrays encoded as string properties. Layers and rooms
 can overlap. For house sections, `visibleOn` explicitly lists the cut floors on which
 the *whole* object survives. Omit it on crossing walls and stairs for geometric clipping.
-The uncut view always restores all floors. Ordinary layer visibility still applies.
+The uncut view always restores all house floors; site membership is literal instead. Ordinary layer visibility still applies.
 
 A stage may carry e.g. `"objects":[{"node":2,"id":"pad","assembly":"sofa","layers":["furniture"],"rooms":["living"],"visibleOn":["entry"]}]`.
 The node is a local index in the matching hashed GLB, not a durable key. All primitives of
@@ -255,14 +309,14 @@ Optional manifest fields, shown as a fragment of v1 (other opening fields omitte
 
 Supply the array alone to Blender via `--floors /path/to/floors.json` and the optional angle via `--front-yaw 30`. Author these per document. The viewer follows array order, not numeric labels, and never infers floors from property names. Use unique nonblank IDs and short nonblank labels. First is the full model without a cut; subsequent entries need a finite absolute Y in metres. A useful initial cut is 1.4 m above the finished floor. Missing, empty or single-entry lists need no selector. The front is the direction from building toward viewer, in degrees around +Y from +Z toward +X (default 0, range −360…360). Overhead shows the front toward the bottom.
 
-The first cut requests the optional `interior` stage after the opening building stages are ready. A cut uses `shared` plus `interior`, replacing (not overlaying) `exterior`. Until the swap succeeds, or if the package has no interior, cuts use `shared` plus `exterior`. Put parts needed in both views in `shared`; apply floor membership to both variants where applicable. Returning to the uncut floor restores the exterior. Loaded interiors stay available for subsequent cuts. Terrain is hidden on cut floors. Geometric cuts interpolate vertex channels but do not cap openings.
+The first cut requests the optional `interior` stage after the opening building stages are ready. A cut uses `shared` plus `interior`, replacing (not overlaying) `exterior`. Until the swap succeeds, or if the package has no interior, cuts use `shared` plus `exterior`. Put parts needed in both views in `shared`; apply floor membership to both variants where applicable. Returning to the uncut floor restores the exterior. Loaded interiors stay available for subsequent cuts. Iso cuts follow the authored site rules above. Geometric cuts interpolate vertex channels but do not cap openings.
 
 For an offscreen review use `--render-views "$MODEL" "$work/check.png"` with the Mac review executable. Compare iso and restored PNGs and inspect the elevations, perspective, each iso cut and overhead drawing. Check transitions on hardware.
 
 
 ## Evidence and remaining checks
 
-On 2026-12-16 the registered Smallest building with Pin 1 exported 283 exterior, 1,028 shared and 267 interior mesh nodes. SceneSprockets 21adc34 / MetalSprockets 58d163a imported 283 / 1,283 / 267 primitive instances on Mac without loader or graph warnings. Mesh nodes and material-split primitives differ. Three.js GLTFLoader parsed the same primitive counts with image decoding stubbed, not a browser visual test. Repeated Blender runs varied slightly in UV floats; SHA-256 identifies an artifact, not semantic equality.
+On 2026-12-16 the full-site building fixture exported 283 exterior, 1,028 shared and 267 interior mesh nodes. SceneSprockets 21adc34 / MetalSprockets 58d163a imported 283 / 1,283 / 267 primitive instances on Mac without loader or graph warnings. Mesh nodes and material-split primitives differ. Three.js GLTFLoader parsed the same primitive counts with image decoding stubbed, not a browser visual test. Repeated Blender runs varied slightly in UV floats; SHA-256 identifies an artifact, not semantic equality.
 
 Compare matched overview, close timber and room-through-window frames before accepting fidelity. Check deck clearance and finishes, driveway/terrain contact, trees and winter separately against reviewed revisions. Do not promote until downstream-only corrections have been reconciled. Run actual app builds and physical iPad checks separately; compare the app and SceneCheck lockfiles when updating development branches.
 

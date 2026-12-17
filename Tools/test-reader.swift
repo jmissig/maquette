@@ -70,6 +70,27 @@ struct ReaderChecks {
         let model = try read()
         precondition(model.floors == nil)
         let top = ["id": "roof", "label": "Roof"]
+        let views: [[String: Any]] = [top, ["id": "entry", "label": "Entry", "cutY": 1.4]]
+        var trees = context("plants")
+        trees["visibleOn"] = ["entry"]
+        trees["objects"] = [["node": 0, "visibleOn": ["entry"]] as [String: Any]]
+        let study = try read(stages: [stage, trees], floors: views)
+        precondition(!study.stages[1].includes(study.floors?.first))
+        precondition(study.stages[1].includes(study.floors?.last))
+        precondition(study.stages[1].objects?.first?.id == nil)
+        for bad in [[], ["unknown"], ["entry", "entry"]] as [[String]] {
+            trees["visibleOn"] = bad
+            reject("site membership", try read(stages: [stage, trees], floors: views))
+            var plants = context("plants")
+            plants["objects"] = [["node": 0, "visibleOn": bad] as [String: Any]]
+            reject("site placement", try read(stages: [stage, plants], floors: views))
+        }
+        tagged = stage
+        tagged["visibleOn"] = ["roof"]
+        reject("building stage gate", try read(stages: [tagged], floors: views))
+        tagged = stage
+        tagged["objects"] = trees["objects"]
+        reject("anonymous building part", try read(stages: [tagged], floors: views))
         let cabin = try read(floors: [top, ["id": "loft", "label": "Loft", "cutY": 6.988],
                                       ["id": "one", "label": "1", "cutY": 4.194],
                                       ["id": "ground", "label": "G", "cutY": 1.4]])

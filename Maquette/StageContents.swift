@@ -18,15 +18,16 @@ struct Placement: Hashable {
         case assembly(String), object(String)
     }
     var selection: Selection? {
-        guard let object else { return nil }
-        return object.assembly.map(Selection.assembly) ?? .object(object.id)
+        guard let object, let id = object.id else { return nil }
+        return object.assembly.map(Selection.assembly) ?? .object(id)
     }
 }
 
 /// Original geometry and graph meshes are immutable. A structural edit prepares
 /// a new list of placements; previously submitted frames keep their old snapshot.
 final class StageContents {
-    let label: String
+    let info: Building.Stage
+    var label: String { info.id }
     let order: Int
     let original: PBRModel
     let handles: [Int: Placement]
@@ -35,7 +36,7 @@ final class StageContents {
     private(set) var picking: [SceneGraph.Node.ID: Placement] = [:]
 
     init(_ model: PBRModel, stage: Building.Stage, order: Int) throws {
-        label = stage.id
+        info = stage
         self.order = order
         original = model
         let tags = Dictionary(uniqueKeysWithValues: (stage.objects ?? []).map { ($0.node, $0) })
@@ -108,6 +109,17 @@ final class StageContents {
         var picking: [SceneGraph.Node.ID: Placement] = [:]
     }
 
+    // Whole-stage changes only toggle a parent node. Rebuild a site batch
+    // only when a placement actually enters or leaves this floor.
+    func changesSection(from old: Building.Floor?, to new: Building.Floor?) -> Bool {
+        guard old != new else { return false }
+        if info.isBuilding { return true }
+        return info.objects?.contains { object in
+            guard let membership = object.visibleOn else { return false }
+            return old.map { membership.contains($0.id) } != new.map { membership.contains($0.id) }
+        } ?? false
+    }
+
     func prepare(_ edit: Edit, floor: Building.Floor?, season: Building.Season) throws -> Snapshot {
         var result = Snapshot()
         var variants: [Variant: PBRMaterial] = [:]
@@ -128,7 +140,11 @@ final class StageContents {
             if let rooms = handle.object?.rooms, !edit.hiddenRooms.isDisjoint(with: rooms) { continue }
             let matrix = pose.worldMatrices[item.nodeIndex] * item.instanceMatrix
             var section: MetalMesh?
-            if let floor, let y = floor.cutY {
+            if !info.isBuilding {
+                // Site membership is literal, including the opening view.
+                // Never slice the hillside or neighboring buildings at house height.
+                if let ids = handle.object?.visibleOn, let floor, !ids.contains(floor.id) { continue }
+            } else if let floor, let y = floor.cutY {
                 if let membership = handle.object?.visibleOn {
                     guard membership.contains(floor.id) else { continue }
                 } else {

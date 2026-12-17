@@ -57,7 +57,7 @@ nonisolated struct Building: Decodable {
 
     nonisolated struct Object: Decodable, Hashable {
         let node: Int
-        let id: String
+        let id: String?
         let assembly: String?
         let layers, rooms, visibleOn: [String]?
         let seasons: [Season]?
@@ -67,6 +67,14 @@ nonisolated struct Building: Decodable {
         let id, file, sha256: String
         let meshNodes: Int
         let objects: [Object]?
+        let visibleOn: [String]?
+
+        var isBuilding: Bool { ["exterior", "shared", "interior"].contains(id) }
+
+        func includes(_ floor: Floor?) -> Bool {
+            guard let visibleOn else { return true }
+            return floor.map { visibleOn.contains($0.id) } ?? false
+        }
     }
 
     nonisolated struct Floor: Decodable, Identifiable, Hashable {
@@ -107,15 +115,30 @@ nonisolated struct Building: Decodable {
         var objectIDs = Set<String>()
         let floorIDs = Set((building.floors ?? []).map(\.id))
         for stage in building.stages {
+            if let membership = stage.visibleOn {
+                guard !stage.isBuilding, !membership.isEmpty, Set(membership).count == membership.count,
+                      floorIDs.isSuperset(of: membership) else {
+                    throw PackageIssue("Invalid site stage floor membership.")
+                }
+            }
             var mapped = Set<Int>()
             for object in stage.objects ?? [] {
                 if let seasons = object.seasons, seasons.isEmpty || Set(seasons).count != seasons.count {
                     throw PackageIssue("Invalid seasonal membership.")
                 }
                 let tags = [object.layers, object.rooms, object.visibleOn].compactMap { $0 }
-                let names = [object.id] + [object.assembly].compactMap { $0 } + tags.flatMap { $0 }
+                if let id = object.id {
+                    guard objectIDs.insert(id).inserted else { throw PackageIssue("Duplicate object ID.") }
+                } else if stage.isBuilding || object.visibleOn == nil || object.assembly != nil
+                            || object.layers != nil || object.rooms != nil || object.seasons != nil {
+                    throw PackageIssue("Only site visibility records may omit an object ID.")
+                }
+                if !stage.isBuilding, object.visibleOn?.isEmpty == true {
+                    throw PackageIssue("Empty site object floor membership.")
+                }
+                let names = [object.id, object.assembly].compactMap { $0 } + tags.flatMap { $0 }
                 guard names.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
-                      object.node >= 0, mapped.insert(object.node).inserted, objectIDs.insert(object.id).inserted,
+                      object.node >= 0, mapped.insert(object.node).inserted,
                       tags.allSatisfy({ Set($0).count == $0.count }),
                       floorIDs.isSuperset(of: object.visibleOn ?? []) else {
                     throw PackageIssue("Invalid or duplicate object metadata.")

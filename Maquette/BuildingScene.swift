@@ -77,18 +77,29 @@ import simd
     private let house = SceneGraph.Node(label: "House")
     private(set) var initialCamera: OrbitCamera
     private let site = SceneGraph.Node(label: "Site")
-    private var rim: SceneGraph.Node?
+    private var siteStages: [String: (info: Building.Stage, node: SceneGraph.Node)] = [:]
     var framing: OrbitCamera {
         didSet {
-            if oldValue.mode.flat != framing.mode.flat { updateTerrain() }
+            if oldValue.mode != framing.mode { updateTerrain() }
         }
     }
 
-    // The display base and uphill grade can completely obscure an elevation
-    // or a below-grade room. Leave them out of architectural drawings.
+    // Keep the miniature under an isometric section, but never put the
+    // uphill grade between the camera and an elevation or eye-level cut.
     private func updateTerrain() {
-        site.isVisible = !framing.mode.flat && selectedFloor?.cutY == nil
+        let cut = selectedFloor?.cutY != nil
+        site.isVisible = framing.mode == .iso || (!cut && !framing.mode.flat)
+        for (id, stage) in siteStages {
+            // Only the default edge is a loading placeholder. Authored rules
+            // are literal; the viewer never infers a footprint or floor list.
+            if id == "rim", stage.info.visibleOn == nil {
+                stage.node.isVisible = siteStages["surround"]?.info.includes(selectedFloor) != true
+            } else {
+                stage.node.isVisible = stage.info.includes(selectedFloor)
+            }
+        }
     }
+
     func projection(for camera: OrbitCamera, in size: CGSize) -> SceneSprockets.Camera {
         var projection = camera.projection(in: size)
         if moving { projection.categoryBitMask = ResidentStage.motionMask }
@@ -139,8 +150,7 @@ import simd
         let rooms = edits.hiddenRooms.symmetricDifference(edit.hiddenRooms)
         let changed = edits.hiddenLayers.symmetricDifference(edit.hiddenLayers)
         for stage in contents.values {
-            let building = ["shared", "exterior", "interior"].contains(stage.label)
-            guard (building && selectedFloor != floor) || stage.handles.values.contains(where: {
+            guard stage.changesSection(from: selectedFloor, to: floor) || stage.handles.values.contains(where: {
                 if season != sunlight.mode.season, $0.object?.seasons != nil { return true }
                 if let membership = $0.object?.rooms, !rooms.isDisjoint(with: membership) { return true }
                 if let layers = $0.object?.layers, !changed.isDisjoint(with: layers) { return true }
@@ -149,7 +159,7 @@ import simd
                     || edits.translucent.contains(key) != edit.translucent.contains(key)
                     || (edits.highlight == key) != (edit.highlight == key)
             }) else { continue }
-            pending.append((stage, try stage.prepare(edit, floor: building ? floor : nil, season: season)))
+            pending.append((stage, try stage.prepare(edit, floor: floor, season: season)))
         }
         for (stage, snapshot) in pending { stage.publish(snapshot) }
         if !pending.isEmpty { invalidate() }
@@ -194,6 +204,11 @@ import simd
                              transform: .init(position: [-6, 7, 2], lookingAt: .zero))
         root.addChild(sun)
         graph = SceneGraph(root: root)
+        // SceneView configures its drawable and depth attachment before the render
+        // thread consumes the next scene snapshot. Keep the same readable color
+        // and private depth targets even when motion suspends the last effect.
+        // Neutral settings schedule neither a color adjustment nor bloom.
+        graph.postProcessing = .init()
         graph.environment.background = .color([0.80, 0.79, 0.74, 1])
         graph.environment.toneMapping = .pbrNeutral
         setMotionQuality(false)
@@ -259,8 +274,7 @@ import simd
         if let order = ResidentStage.order(for: stage), asset.container.document.supportsResidentGeometry,
            !asset.hasTransmission {
             let storage = try StageContents(asset.model, stage: info, order: order)
-            let floor = ["shared", "exterior", "interior"].contains(stage) ? selectedFloor : nil
-            storage.publish(try storage.prepare(edits, floor: floor, season: sunlight.mode.season))
+            storage.publish(try storage.prepare(edits, floor: selectedFloor, season: sunlight.mode.season))
             contents[stage] = storage
             node = storage.root
         } else {
@@ -268,7 +282,7 @@ import simd
             node = try ModelFile.load(asset).node
             boundPackingScratch(in: node, isPlantStage: stage == "plants")
         }
-        let building = stage == "exterior" || stage == "shared" || stage == "interior"
+        let building = info.isBuilding
         if building {
             if stage == "exterior" { exterior = node }
             if stage == "interior" { interior = node }
@@ -281,9 +295,7 @@ import simd
             }
         } else {
             site.addChild(node)
-            if stage == "rim" { rim = node }
-            // Keep the fallback edge if the surrounding landscape failed to load.
-            if stage == "surround" { rim?.isVisible = false }
+            siteStages[stage] = (info, node)
             updateTerrain()
         }
         invalidate()

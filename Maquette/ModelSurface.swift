@@ -44,6 +44,8 @@ struct ModelSurface: View {
                         #endif
                         if showDebug { meter.sample(fps: timing.currentFPS, gpuTime: timing.gpuTime, graph: scene.graph) }
                     }
+                    // Both shading paths output linear RGB, just like the offscreen renderer.
+                    .metalColorPixelFormat(.bgra8Unorm_srgb)
                     .metalIsPaused(phase != .active || (!scene.moving && scene.demand.settled))
                     .onChange(of: inputs, initial: true) { scene.demand.invalidate() }
                     .onChange(of: scene.framing.matrix) { scene.cameraMoved() }

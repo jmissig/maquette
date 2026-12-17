@@ -74,6 +74,14 @@ def check_static(doc, objects=()):
         require(len(roots) == len(set(roots)) and not set(roots).intersection(children), 'ambiguous root')
 
 
+SITE_IDS = {'ground', 'rim', 'neighborhood', 'plants', 'surround'}
+
+
+def check_site_membership(ids, floors):
+    require(isinstance(ids, list) and ids and all(isinstance(i, str) and i in floors for i in ids)
+            and len(set(ids)) == len(ids), 'invalid site floor membership')
+
+
 def check_objects(stage, nodes, floors, seen):
     mapped = set()
     records = stage.get('objects', [])
@@ -85,6 +93,10 @@ def check_objects(stage, nodes, floors, seen):
         require(type(node) is int and 0 <= node < len(nodes) and 'mesh' in nodes[node]
                 and node not in mapped, 'invalid or duplicate object node')
         mapped.add(node)
+        if stage.get('id') in SITE_IDS and 'visibleOn' in item:
+            check_site_membership(item['visibleOn'], floors)
+            if set(item) == {'node', 'visibleOn'}:
+                continue  # Anonymous placement filter, not a selectable object.
         for name in ('id', 'assembly'):
             if name == 'id' or name in item:
                 require(isinstance(item.get(name), str) and item[name].strip(), 'invalid object ID')
@@ -109,12 +121,16 @@ def check(folder):
     if 'solar' in data:
         check_solar(data['solar'])
     check_floors(data.get('floors', []))
+    floors = {f['id'] for f in data.get('floors', [])}
     ids = set()
     objects = set()
     for stage in data['stages']:
         key = stage['id']
         require(re.fullmatch('[a-z][a-z0-9-]*', key) and key not in ids, 'invalid or duplicate ID')
         ids.add(key)
+        if 'visibleOn' in stage:
+            require(key in SITE_IDS, 'stage visibility is for site stages only')
+            check_site_membership(stage['visibleOn'], floors)
         require(stage['file'] == key + '.glb', 'invalid stage filename')
     require('rim' not in ids or 'ground' in ids, 'rim requires ground')
     require(ids <= {'ground', 'rim', 'exterior', 'shared', 'neighborhood', 'surround', 'plants', 'interior'} and ids & {'exterior', 'shared'},
@@ -136,7 +152,7 @@ def check(folder):
         require(sum('mesh' in n for n in doc['nodes']) == stage['meshNodes'] > 0, 'mesh count')
         if stage.get('objects'):
             check_static(doc, stage['objects'])
-        check_objects(stage, doc['nodes'], {f['id'] for f in data.get('floors', [])}, objects)
+        check_objects(stage, doc['nodes'], floors, objects)
         channels = set()
         for mesh in doc['meshes']:
             for prim in mesh['primitives']:

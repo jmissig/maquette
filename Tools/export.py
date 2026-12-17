@@ -49,14 +49,20 @@ def write_stage(folder, role, objects, paint):
     # Join names only in this export; never persist them as identity.
     records = []
     for obj in objects:
-        if 'maquette_id' not in obj:
+        anonymous = 'maquette_id' not in obj
+        if anonymous:
             if 'maquette_seasons' in obj:
                 raise ValueError(f'{obj.name}: seasonal objects need maquette_id')
-            continue
+            if 'maquette_visibleOn' not in obj:
+                continue
+            if role != 'ground':
+                raise ValueError(f'{obj.name}: building membership needs maquette_id')
         matches = [i for i, n in enumerate(doc['nodes']) if 'mesh' in n and n.get('name') == obj.name]
         if len(matches) != 1:
             raise ValueError(f'{obj.name}: ambiguous exported object')
-        record = dict(node=matches[0], id=obj['maquette_id'])
+        record = dict(node=matches[0])
+        if not anonymous:
+            record['id'] = obj['maquette_id']
         if 'maquette_assembly' in obj:
             record['assembly'] = obj['maquette_assembly']
         for key in ('rooms', 'layers', 'visibleOn', 'seasons'):

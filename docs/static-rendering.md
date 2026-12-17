@@ -12,7 +12,7 @@ resident order before expensive entry work; the framework still scans category b
 All eligible opaque/masked draws use the same stage renderer in live and offscreen
 views. Mixed stages build instance lists over existing buffers, not new vertex arrays.
 Glass stays in a single sorted graph pass. Untagged unsupported content (including
-1812 transmission) still uses the original graph importer. Keep its splitting and
+transmissive materials in the earlier parcel export) still uses the original graph importer. Keep its splitting and
 glass-cache safeguards until the pinned dependencies no longer need them.
 
 Stage edits are transactional and rebuild placement lists for affected stages only.
@@ -22,7 +22,7 @@ the camera mask. See the [object contract](export.md#optional-static-object-meta
 Loading an interior is an explicit session operation, not a change to opening stages.
 The room controls, production metadata and touch selection UX are separate work.
 
-On Saga’s M4 Pro the matched full-site motion run went from about 39–40 / 34 ms
+On an M4 Pro the matched full-site motion run went from about 39–40 / 34 ms
 (wide / close) to about 34 / 28.5 ms. Final three runs: 41.73 / 29.79, 33.74 / 28.43,
 33.97 / 28.50 ms (first wide run was slower after the rebuild; not discarded).
 Framework update dropped from ~11–12 ms to ~6 / 5 ms on the latter two runs. GPU remains ~26 / 22 ms. Metal allocation during repeated full
@@ -59,7 +59,7 @@ unsupported lighting or a failed split fall back to the existing stage draw.
 The stationary path is unchanged. Recheck eligibility and the vertex/uniform
 layout on dependency updates. Review the approximation again if daylight changes.
 
-[Matched Mac runs](../README.md#profiling-the-renderer) on M4 Pro, 636 full site,
+[Matched Mac runs](../README.md#profiling-the-renderer) on M4 Pro, full-site model,
 2560 × 1440, 4× MSAA, same Release profiling binary, alternating paths:
 
 - Previous motion PBR: wide 33.37 / 33.07 ms, close 27.72 / 28.54 ms.
@@ -94,7 +94,7 @@ against `PBRRenderer` and `PBRMaterialTable`. Run the [profile checks](../README
 to detect a silent fallback. Keep direct draw encoding: caching indirect
 commands regressed the test when visibility changed during orbit.
 
-636 on M4 Pro at 2560 × 1440 and 4× MSAA, Release, wide / close:
+Full-site model on M4 Pro at 2560 × 1440 and 4× MSAA, Release, wide / close:
 
 - Baseline `dae3cf3`: 16.53 / 17.82 ms synchronous frame medians.
 - Prepared draws: 12.34 / 14.22 and 12.04 / 13.83 ms. Summing median CPU
@@ -127,13 +127,13 @@ or other caster settings, include these changes in invalidation. Additional
 lights, explicit light shadow settings, skinning, morphs and LOD use fresh
 shadows. Recheck this contract when upgrading SceneSprockets.
 
-On Saga’s M4 Pro with 636 at 2560 × 1440 and 4× MSAA, a matched Release run
+On an M4 Pro with the full-site model at 2560 × 1440 and 4× MSAA, a matched Release run
 after movement measured 148.63 → 91.31 ms median wall time per forced redraw.
 CPU update + setup + encoding fell from ~70 to ~19 ms. GPU time went from
 74.38 to 71.57 ms. All 24 post-motion draws reused depth; none of the moving
 frames did. This does not shorten the 240 ms settling delay or measure iPad FPS.
-Of 18 [paired captures](../README.md#profiling-the-renderer) on 636 and the room
-fixture, 16 matched pixel-for-pixel. The rotated and zoomed 636 views differed
+Of 18 [paired captures](../README.md#profiling-the-renderer) on the full-site model and the room
+fixture, 16 matched pixel-for-pixel. The rotated and zoomed full-site views differed
 by at most 2 and 5 levels per RGB channel respectively. The engine recomputes
 camera-relative projection matrices, so don't assume exact equality after moving.
 
@@ -144,7 +144,7 @@ initializes an unsafe buffer of optional texture results and deallocates its sto
 without deinitializing the elements. The imported shared texture survives while the
 stage, vertex buffer and material all deallocate. No rendering is needed to reproduce.
 
-In one Mac process alternating 636 / 1812 four times via `--check-reopen`, post-close
+In one Mac process alternating the full-site and parcel models four times via `--check-reopen`, post-close
 Metal allocation climbed from 492 MB to 1,735 MB. The [one-line patch](../Tools/Upstream/release-texture-results.patch)
 was tested with an isolated compiler file overlay against the identical source revision:
 the texture probe cleared, rendered close-to-close Metal allocation stayed near 77 MB,
@@ -167,13 +167,13 @@ There are **two different costs**. Conversion and repacking primarily hurt load 
 
 ### 1. Establish the cost of one frame
 
-Use the [matched Safari orbit](../README.md#comparing-the-full-site-with-webgl) on Saga, with no competing builds. Save three warm runs, a cold open, a full spin and fixed captures outside Git. Record p50/p95 wall time, GPU time, CPU phases, peak footprint, Metal allocation, time to first presented frame and to first detailed frame. Count geometry uploads, repacks, batches and visible placements. Use MetalSprockets' CPU phase timings plus Instruments where necessary; wall minus GPU is **not** a CPU profile.
+Use the [matched Safari orbit](../README.md#comparing-the-full-site-with-webgl) on the same Mac, with no competing builds. Save three warm runs, a cold open, a full spin and fixed captures outside Git. Record p50/p95 wall time, GPU time, CPU phases, peak footprint, Metal allocation, time to first presented frame and to first detailed frame. Count geometry uploads, repacks, batches and visible placements. Use MetalSprockets' CPU phase timings plus Instruments where necessary; wall minus GPU is **not** a CPU profile.
 
-Reference: 636 full site, 7.75M triangles, 2560 × 1440, 4× MSAA. Motion medians were ~39 ms wide / 34 ms close (~24 / 21 ms GPU), peak ~3.69 GB; warm Safari control ~13 / 10 ms. These are synchronous offscreen comparisons with different lighting, not live FPS or the production website. Keep resolution, model, pose, MSAA and motion/rest quality fixed while comparing paths. Record stationary redraw cost separately.
+Reference: full-site model, 7.75M triangles, 2560 × 1440, 4× MSAA. Motion medians were ~39 ms wide / 34 ms close (~24 / 21 ms GPU), peak ~3.69 GB; warm Safari control ~13 / 10 ms. These are synchronous offscreen comparisons with different lighting, not live FPS or the production website. Keep resolution, model, pose, MSAA and motion/rest quality fixed while comparing paths. Record stationary redraw cost separately.
 
 ### 2. Replace plant repacking with the imported model
 
-Start with vegetation: the reviewed 636 file has 847 placements, 963 opaque and 1,325 masked primitive instances, no blended surfaces or animation. Select eligibility from actual contents, not just a stage name.
+Start with vegetation: the reviewed full-site file has 847 placements, 963 opaque and 1,325 masked primitive instances, no blended surfaces or animation. Select eligibility from actual contents, not just a stage name.
 
 1. Before transforming the document, retain the mapping from authored node to render instances. Don't split static primitives on the direct path. Retain `asset.model` and pass it to `MetalSprocketsPBR.PBRRenderer` instead of rebuilding it with `PBRGeometryBuilder`. Keep the original pose, mirrored winding, material bindings and mask cutoffs. Check that culling uses the model's node indices, **not** the old mesh-entry order. Multiple primitives can share a node; GPU-instanced copies may need separate visibility groups.
 2. First replace the matching draw in [StablePBRRenderer](../Maquette/StablePBRRenderer.swift), with the graph still supplying required pass participation. One owner per draw per pass. Treat any temporary duplicate residency as a migration cost, not the destination. Then remove full mesh conversion for eligible stages as step 3 takes ownership of the passes.
@@ -191,10 +191,10 @@ Publish each prepared stage once, off the UI actor where possible. Keep coordina
 
 ### 4. Move mixed stages and protect semantic interactions
 
-Next: neighborhood, exterior, shared, then on-demand interior. The first three include 2, 54 and 25 blended primitive instances respectively in 636. Keep opaque/masked draws ahead of glass. Maintain one cross-stage back-to-front ordering for blended items; drawing complete stage models in stage order is not sufficient. Keep transmission separate from alpha blending. If needed, build an ordered list referencing existing primitives and materials, not new vertex buffers. Check both sides of windows during a full turn.
+Next: neighborhood, exterior, shared, then on-demand interior. The first three include 2, 54 and 25 blended primitive instances respectively in the full-site model. Keep opaque/masked draws ahead of glass. Maintain one cross-stage back-to-front ordering for blended items; drawing complete stage models in stage order is not sufficient. Keep transmission separate from alpha blending. If needed, build an ordered list referencing existing primitives and materials, not new vertex buffers. Check both sides of windows during a full turn.
 
 - Map a stable authored object ID to its assembly, parent transform, memberships and one or more stage-local instance handles. Reverse-map picking to the same ID. Use transient handles for older packages; never persist names or traversal indices as identity. Add whitelisted IDs and memberships to the exporter and reader together, separately from the first rendering change.
-- Exercise a synthetic furnished room and later one furnished 1812 room: tap a cushion to select the sofa; hide furniture without hiding fixtures; move one chair without moving another that shares its mesh. Don't assume the current 1812 shell contains the furniture. Promote only moving subtrees to dynamic transforms; no scene-wide rebuild.
+- Exercise a synthetic furnished room and later one furnished parcel room: tap a cushion to select the sofa; hide furniture without hiding fixtures; move one chair without moving another that shares its mesh. Use a furnished export rather than an architectural shell. Promote only moving subtrees to dynamic transforms; no scene-wide rebuild.
 - Keep [FloorSection](../Maquette/FloorSection.swift) working until direct draws support cuts. Hide whole objects by membership where available. For crossing walls and stairs, replace **only** affected primitives with section geometry. Keep clipping consistent for drawing, shadows and picking. Test Roof → Loft → 1 → G → Roof, all elevations, perspective, and a document with different or absent floors.
 
 ### 5. Make redraw and invalidation explicit
@@ -209,6 +209,6 @@ Next: neighborhood, exterior, shared, then on-demand interior. The first three i
 
 Keep each step independently reversible. First require a repeatable CPU or memory benefit with no material regression elsewhere. Target a matched motion median below 25 ms as an intermediate milestone, then Safari parity and sustained 60 FPS on the M4 iPad Pro. Neither offscreen timings nor reduced image quality count as a device pass.
 
-Run the camera, reader and mesh checks, add synthetic tests for mapping, shared instances, invalidation and visibility, and build Mac and iOS Release. Compare the opening, close glass, whole disk, elevation and restored roof; explain pixel differences. Reopen 636 and 1812 alternately and check peak and retained memory. Remove obsolete primitive splitting, glass sorting and plant packing workarounds only when their regression cases pass.
+Run the camera, reader and mesh checks, add synthetic tests for mapping, shared instances, invalidation and visibility, and build Mac and iOS Release. Compare the opening, close glass, whole disk, elevation and restored roof; explain pixel differences. Reopen the full-site and parcel models alternately and check peak and retained memory. Remove obsolete primitive splitting, glass sorting and plant packing workarounds only when their regression cases pass.
 
 **Human review:** show matched images and timings after the first complete site migration, then review moving/rest lighting and touch on iPad. Check iPhone 16 Pro under the normal memory limit. No signing, entitlement, tag, shared package or Cloud workflow changes for this migration. Use TestFlight for hardware confirmation, not the optimization loop.

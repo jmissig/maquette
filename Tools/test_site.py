@@ -3,6 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from unittest.mock import patch
+
+from check import check_objects
+from site_visibility import apply_rules, bounds, outside
 from assemble_site import active, pack, plant_metadata, resource, unpack
 
 
@@ -26,6 +30,51 @@ class SiteTests(unittest.TestCase):
             textures=[dict(source=0)], images=[dict(mimeType='image/png', uri=self.uri)],
             accessors=[dict(bufferView=0), dict(bufferView=0)],
             bufferViews=[dict(buffer=0, byteLength=4)])
+
+    def test_site_visibility(self):
+        ground = dict(id='ground', objects=[dict(node=0, visibleOn=['entry'])])
+        check_objects(ground, [{'mesh': 1}], {'entry'}, set())
+        for bad in [dict(id='shared'), dict(objects=[dict(node=0, visibleOn=[])]),
+                    dict(objects=[dict(node=0, visibleOn=['entry'], layers=['tree'])])]:
+            with self.assertRaises(ValueError):
+                check_objects(dict(ground, **bad), [{'mesh': 1}], {'entry'}, set())
+
+    def test_transformed_bounds(self):
+        doc = dict(meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])],
+                   accessors=[dict(min=[-1, 0, -2], max=[1, 1, 2])])
+        trs = dict(mesh=0, scale=[-2, 1, 3], translation=[10, 0, -5])
+        matrix = dict(mesh=0, matrix=[-2,0,0,0, 0,1,0,0, 0,0,3,0, 10,0,-5,1])
+        expected = ((8, -11), (12, 1), (10, -5))
+        self.assertEqual(bounds(doc, trs), expected)
+        self.assertEqual(bounds(doc, matrix), expected)
+        # A tree overhangs the rim, but a road with the same bounds does not fit.
+        rim = ((10, -5), (5, 5))
+        self.assertFalse(outside(((13, -5), (16, -4), (14, -5)), rim, True))
+        self.assertTrue(outside(((13, -5), (16, -4), (14, -5)), rim, False))
+        self.assertTrue(outside(((18, -5), (20, -4), (10, -5)), rim, True))
+        with self.assertRaises(ValueError):
+            bounds(doc, dict(trs, children=[1]))
+
+    def test_recipe_merge(self):
+        leaves = dict(node=1, id='oak', seasons=['summer'])
+        override = dict(node=2, id='bench', visibleOn=['entry'])
+        plants = dict(id='plants', file='plants.glb', objects=[leaves, override])
+        manifest = dict(floors=[dict(id='top'), dict(id='entry')],
+                        stages=[plants, dict(id='rim', file='rim.glb'), dict(id='surround')])
+        rim = ((8, -7), (12, -3), (10, -5))
+        far = ((0, 0), (1, 1), (0, 0))
+        recipe = dict(version=1, stages=dict(plants=dict(outsideRim=['top']),
+                                             surround=dict(visibleOn=['top'])))
+        with patch('site_visibility.placements', side_effect=[{0: rim}, {0: rim, 1: far, 2: far, 3: far}]):
+            apply_rules(self.folder, manifest, recipe)
+        self.assertEqual(plants['objects'], [dict(node=1, id='oak', seasons=['summer'], visibleOn=['top']),
+                                             override, dict(node=3, visibleOn=['top'])])
+        self.assertEqual(override['visibleOn'], ['entry'])
+        self.assertEqual(manifest['stages'][-1]['visibleOn'], ['top'])
+        for rule in [dict(visibleOn=['missing']), dict(visibleOn=['entry', 'entry']),
+                     dict(visibleOn=[]), dict(visibleOn='top'), dict(misspelled=['entry'])]:
+            with self.assertRaises(ValueError):
+                apply_rules(self.folder, manifest, dict(version=1, stages=dict(plants=rule)))
 
     def test_leaves(self):
         nodes = active(self.doc)

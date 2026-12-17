@@ -119,12 +119,42 @@ enum ReviewFrame {
             }
             throw PackageIssue("View did not settle: \(scene.demand.frames) frames after \(before).")
         }
+        func checkDrawable() throws {
+            func findLayer(in view: NSView) -> CAMetalLayer? {
+                if let layer = view.layer as? CAMetalLayer { return layer }
+                for child in view.subviews {
+                    if let layer = findLayer(in: child) { return layer }
+                }
+                return nil
+            }
+            guard let content = window.contentView, let layer = findLayer(in: content),
+                  layer.pixelFormat == .bgra8Unorm_srgb, !layer.framebufferOnly else {
+                throw PackageIssue("Expected a readable sRGB drawable on the live viewer.")
+            }
+        }
         let initial = try await settled(after: 0)
+        try checkDrawable()
         #if MAQUETTE_PROFILE
         let beforeOrbit = scene.completedReplays
         #endif
-        scene.framing.orbit(yawBy: 0.25, tiltBy: 0)
-        let rotated = try await settled(after: initial)
+        // Catch drawable reconfiguration while shadows and AO are suspended.
+        var motionStart: Int?
+        for _ in 0..<100 {
+            scene.framing.orbit(yawBy: 0.01, tiltBy: 0)
+            try await Task.sleep(for: .milliseconds(40))
+            guard scene.moving else { continue }
+            try checkDrawable()
+            if let motionStart {
+                if scene.demand.frames >= motionStart + 3 { break }
+            } else {
+                motionStart = scene.demand.frames
+            }
+        }
+        guard let motionStart, scene.demand.frames >= motionStart + 3 else {
+            throw PackageIssue("Live viewer did not draw continuously during orbit.")
+        }
+        let rotated = try await settled(after: scene.demand.frames)
+        try checkDrawable()
         #if MAQUETTE_PROFILE
         print("Shadow replays before/after orbit", beforeOrbit, scene.completedReplays)
         if ProcessInfo.processInfo.environment["MAQUETTE_REQUIRE_CACHE"] == "1",
@@ -394,7 +424,30 @@ enum ReviewFrame {
 
     private static func views(_ scene: BuildingScene, session: ModelSession, to output: URL) async throws {
         let initialCount = scene.graph.statistics.triangleCount
+        func checkSite() throws {
+            let cut = scene.selectedFloor?.cutY != nil
+            let visible = scene.framing.mode == .iso || (!scene.framing.mode.flat && !cut)
+            let drawn = Set(scene.graph.presentation().meshes.map(\.nodeID))
+            for name in ["ground", "rim", "surround", "plants", "neighborhood"] {
+                guard let stage = scene.contents[name] else { continue }
+                let fallback = name == "rim" && stage.info.visibleOn == nil
+                    && scene.contents["surround"]?.info.includes(scene.selectedFloor) == true
+                let expected = visible && !fallback && stage.info.includes(scene.selectedFloor)
+                let active = Set(stage.picking.values.map(\.node))
+                for handle in stage.handles.values {
+                    guard let floor = scene.selectedFloor, let ids = handle.object?.visibleOn else { continue }
+                    let inSeason = handle.object?.seasons?.contains(scene.sunlight.mode.season) ?? true
+                    guard active.contains(handle.node) == (ids.contains(floor.id) && inSeason) else {
+                        throw PackageIssue("Incorrect floor membership in \(name).")
+                    }
+                }
+                guard stage.picking.keys.allSatisfy({ drawn.contains($0) == expected }) else {
+                    throw PackageIssue("Incorrect site visibility for \(name) in \(scene.framing.mode).")
+                }
+            }
+        }
         func capture(_ suffix: String) throws {
+            try checkSite()
             let path = output.deletingPathExtension().appendingPathExtension(suffix + ".png")
             print(suffix, scene.graph.statistics.triangleCount, "triangles")
             try autoreleasepool { try render(scene, to: path) }
@@ -413,7 +466,24 @@ enum ReviewFrame {
             if let error = session.floorFailure { throw PackageIssue(error) }
             guard scene.selectedFloor == floor else { throw PackageIssue("Floor not selected.") }
             scene.framing.mode = .iso
-            if i > 0 { try capture("iso-\(i)") }
+            if i > 0 {
+                try capture("iso-\(i)")
+                scene.framing.mode = .perspective
+                try checkSite()
+                scene.framing.mode = .iso
+                try checkSite()
+                if i == 1, scene.contents["rim"] != nil {
+                    let saved = scene.framing
+                    scene.framing.magnify(0.18)
+                    try capture("iso-site")
+                    scene.framing = saved
+                    for label in ["plants", "neighborhood"] {
+                        if let stage = scene.contents[label] {
+                            print("Local", label, Set(stage.picking.values.map(\.node)).count, "of", stage.handles.count)
+                        }
+                    }
+                }
+            }
             scene.framing.mode = .elevation(.overhead)
             try capture("floor-\(i)")
         }

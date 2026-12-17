@@ -76,3 +76,6 @@ fastlane/test_output
 
 # Python export tools
 __pycache__/
+
+# Private model locations and authoring notes (never publish)
+/LOCAL_CONTEXT.md
