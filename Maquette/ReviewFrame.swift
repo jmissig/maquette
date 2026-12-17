@@ -2,6 +2,7 @@
 import AppKit
 import Metal
 import MetalSprockets
+import MetalSprocketsPBR
 import QuartzCore
 import SceneSprockets
 import SceneSprocketsPBR
@@ -90,6 +91,14 @@ enum ReviewFrame {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let printPoses = ProcessInfo.processInfo.environment["MAQUETTE_PRINT_POSES"] == "1"
         print("mode", mode, "samples", scene.sampleCount)
+        let resident = scene.graph.presentation().meshes.filter { $0.material is ResidentSurface }
+        for entries in Dictionary(grouping: resident, by: { $0.renderingOrder }).values {
+            guard let surface = entries.first?.material as? ResidentSurface,
+                  entries.count == surface.stage.model.opaqueInstances.count,
+                  entries.filter({ $0.categoryBitMask & ResidentStage.motionMask != 0 }).count == 1 else {
+                throw PackageIssue("Expected one motion draw owner and all resting casters per stage.")
+            }
+        }
         let paths = [("start", 1.5), ("wide", 1.5), ("close", 6.0),
                      ("reset", 1.5), ("repeat", 6.0), ("idle", 1.5)]
         for (phase, zoom) in paths {
@@ -126,7 +135,7 @@ enum ReviewFrame {
                 let elapsed = try autoreleasepool {
                     let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
                         cameraMatrix: camera.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
-                        renderers: scene.renderers, cameraOverride: camera.projection(in: size),
+                        renderers: scene.renderers, cameraOverride: scene.projection(for: camera, in: size),
                         shadows: scene.activeShadows, sampleCount: scene.sampleCount)
                     let built = CACurrentMediaTime()
                     let frame = try renderer.render(element)
@@ -169,7 +178,7 @@ enum ReviewFrame {
                                              depthUsage: Shadows.requiredDepthUsage)
         let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
             cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
-            renderers: scene.renderers, cameraOverride: scene.framing.projection(in: size),
+            renderers: scene.renderers, cameraOverride: scene.projection(for: scene.framing, in: size),
             shadows: scene.activeShadows, sampleCount: scene.sampleCount)
         let image = try renderer.render(element).cgImage
         let bitmap = NSBitmapImageRep(cgImage: image)

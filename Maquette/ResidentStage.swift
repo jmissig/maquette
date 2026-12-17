@@ -11,6 +11,20 @@ import simd
 /// One stage owns its immutable model. Only transforms and a visibility mask
 /// are camera-relative. Shadow casters share compact per-primitive meshes.
 nonisolated final class ResidentStage {
+    // Preserve the authored draw order. Fallback opaque batches begin at
+    // Int.min / 2 and blended draws follow all resident orders at zero.
+    static func order(for stage: String) -> Int? {
+        switch stage {
+        case "ground": Int.min / 2 - 2
+        case "rim": Int.min / 2 - 1
+        case "surround": -2
+        case "plants": -1
+        default: nil
+        }
+    }
+
+    static let motionMask: UInt = 1
+    private static let casterMask: UInt = 2
     let model: PBRModel
     let order: Int
     private let bounds: [(Int, BoundingBox3D)]
@@ -57,6 +71,10 @@ nonisolated final class ResidentStage {
             #if MAQUETTE_PROFILE
             precondition(node.meshBounds == primitive.bounds, "Shadow geometry differs from the PBR slice")
             #endif
+            // Keep a single representative per stage for camera motion.
+            // The rest are only required to feed the stationary shadow pass.
+            // Every entry remains in the graph for bounds, statistics and picking.
+            if !root.children.isEmpty { node.categoryBitMask = Self.casterMask }
             node.renderingOrder = order
             root.addChild(node)
         }

@@ -19,7 +19,9 @@ nonisolated extension SwiftGLTF.Document {
         return animations.isEmpty && skins.isEmpty && cameras.isEmpty
             && !extensionsUsed.contains("KHR_lights_punctual")
             && !extensionsUsed.contains("KHR_materials_transmission")
-            && materials.allSatisfy { $0.alphaMode != .BLEND }
+            && extensions?["KHR_lights_punctual"] == nil
+            && nodes.allSatisfy { $0.extensions?["KHR_lights_punctual"] == nil }
+            && materials.allSatisfy { $0.alphaMode != .BLEND && $0.extensions?["KHR_materials_transmission"] == nil }
             && meshes.allSatisfy { $0.primitives.allSatisfy { $0.targets.isEmpty } }
     }
 

@@ -29,6 +29,12 @@ import simd
     private func updateTerrain() {
         site.isVisible = !framing.mode.flat && selectedFloor?.cutY == nil
     }
+    func projection(for camera: OrbitCamera, in size: CGSize) -> SceneSprockets.Camera {
+        var projection = camera.projection(in: size)
+        if moving { projection.categoryBitMask = ResidentStage.motionMask }
+        return projection
+    }
+
     var activeShadows: Shadows? { moving ? nil : shadows }
     private var moving = false
     private let shadows = Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
@@ -120,15 +126,14 @@ import simd
     }
 
     func attach(_ asset: GLTFAsset, stage: String) throws {
-        if stage == "plants", asset.container.document.supportsResidentGeometry,
+        let node: SceneGraph.Node
+        if let order = ResidentStage.order(for: stage), asset.container.document.supportsResidentGeometry,
            asset.blendedInstances.isEmpty, !asset.hasTransmission {
-            let resident = ResidentStage(model: asset.model, order: PlantBatch.order)
-            site.addChild(resident.makeNode(label: stage))
-            updateTerrain()
-            return
+            node = ResidentStage(model: asset.model, order: order).makeNode(label: stage)
+        } else {
+            node = try ModelFile.load(asset).node
+            boundPackingScratch(in: node, isPlantStage: stage == "plants")
         }
-        let node = try ModelFile.load(asset).node
-        boundPackingScratch(in: node, isPlantStage: stage == "plants")
         let building = stage == "exterior" || stage == "shared"
         if building {
             house.addChild(node)

@@ -17,7 +17,7 @@ struct ModelSurface: View {
                 let compact = proxy.size.width < 600
                 SceneView(scene.graph, pointOfView: scene.camera, renderers: scene.renderers)
                     .sceneCamera(matrix: .constant(scene.framing.viewMatrix(in: proxy.size, look: gyro.rotation)),
-                                 override: scene.framing.projection(in: proxy.size))
+                                 override: scene.projection(for: scene.framing, in: proxy.size))
                     .sceneShadows(scene.activeShadows)
                     .sceneAntialiasing(sampleCount: scene.sampleCount)
                     .onSceneFrameTimingChange(id: showDebug) { timing in

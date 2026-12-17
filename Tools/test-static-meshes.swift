@@ -22,6 +22,12 @@ import SwiftGLTF
         precondition(!candidate.supportsResidentGeometry)
         candidate = Document(nodes: [.init(mesh: .init(0), extensions: .init(["EXT_mesh_gpu_instancing": .object([:])]))], meshes: [mesh])
         precondition(!candidate.supportsResidentGeometry)
+        candidate = original
+        candidate.extensions = .init(["KHR_lights_punctual": .object([:])])
+        precondition(!candidate.supportsResidentGeometry)
+        candidate = original
+        candidate.materials = [.init(extensions: .init(["KHR_materials_transmission": .object([:])]))]
+        precondition(!candidate.supportsResidentGeometry)
         var doc = original
         doc.separateStaticPrimitives()
         precondition(doc.meshes.map(\.primitives) == parts.map { [$0] })

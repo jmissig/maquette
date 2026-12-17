@@ -36,7 +36,7 @@ nonisolated enum BuildingLoader {
             let chunks = try read(url) { try stage.chunks(in: $0) }
             try Task.checkCancellation()
             var document = try JSONDecoder().decode(SwiftGLTF.Document.self, from: chunks.json)
-            if stage.id != "plants" || !document.supportsResidentGeometry {
+            if ResidentStage.order(for: stage.id) == nil || !document.supportsResidentGeometry {
                 document.separateStaticPrimitives()
             }
             let container = SwiftGLTF.Container(document: document, binaryBuffer: chunks.binary)
