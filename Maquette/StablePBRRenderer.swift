@@ -7,6 +7,7 @@ import SceneSprocketsPBR
 /// while PBRRenderer independently sorts the blended draws back to front.
 /// Give the cache stable input without overriding that final depth sort.
 nonisolated final class StablePBRRenderer: MaterialRenderer, PrePassRenderer, BackgroundRenderer, Equatable {
+    private let plants = PlantBatch()
     private let pbr: PBRMaterialRenderer
 
     init(_ pbr: PBRMaterialRenderer) { self.pbr = pbr }
@@ -16,6 +17,10 @@ nonisolated final class StablePBRRenderer: MaterialRenderer, PrePassRenderer, Ba
     var materialType: any SceneMaterial.Type { pbr.materialType }
 
     func makeElement(entries: [SceneGraph.MeshEntry], context: RenderContext) throws -> AnyElement {
+        if entries.first?.renderingOrder == PlantBatch.order,
+           let element = try plants.element(entries: entries, context: context, renderer: pbr) {
+            return element
+        }
         guard entries.first?.isTransparent == true else {
             return try pbr.makeElement(entries: entries, context: context)
         }

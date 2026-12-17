@@ -28,7 +28,9 @@ import simd
     private func updateTerrain() {
         site.isVisible = !framing.mode.flat && selectedFloor?.cutY == nil
     }
-    let shadows = Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
+    var activeShadows: Shadows? { moving ? nil : shadows }
+    private var moving = false
+    private let shadows = Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
     let renderer: StablePBRRenderer
 
     let floors: [Building.Floor]
@@ -66,10 +68,10 @@ import simd
         setMotionQuality(false)
     }
 
-    // Keep the same renderer, geometry, MSAA targets and shadow map while
-    // interacting. Skip the extra depth pass and use a smaller sunlight filter.
+    // Retain the shadow map but skip caster submission while moving.
+    // Keep direct sunlight, environment lighting, geometry and antialiasing.
     private func setMotionQuality(_ moving: Bool) {
-        shadows.softness = moving ? 1 : 3
+        self.moving = moving
         graph.environment.ambientOcclusion = moving ? nil : .init(radius: 0.65, intensity: 1.15, sampleCount: 20)
         graph.environment.contactShadows = moving ? nil : .init(length: 0.45, thickness: 0.10, strength: 0.7)
     }
@@ -96,12 +98,16 @@ import simd
     private var opaqueOrder = Int.min / 2
     private var batchVertices = 0
 
-    private func boundPackingScratch(in root: SceneGraph.Node) {
+    private func boundPackingScratch(in root: SceneGraph.Node, isPlantStage: Bool) {
         var pending = [root]
         while let node = pending.popLast() {
             pending.append(contentsOf: node.children.reversed())
             guard case let .mesh(mesh, materials, _, _) = node.content,
                   !materials.contains(where: { $0.isTransparent }) else { continue }
+            if isPlantStage {
+                node.renderingOrder = PlantBatch.order
+                continue
+            }
             if batchVertices + mesh.vertexCount > Self.vertexBudget {
                 opaqueOrder += 1
                 batchVertices = 0
@@ -113,7 +119,7 @@ import simd
 
     func attach(_ asset: GLTFAsset, stage: String) throws {
         let node = try ModelFile.load(asset).node
-        boundPackingScratch(in: node)
+        boundPackingScratch(in: node, isPlantStage: stage == "plants")
         let building = stage == "exterior" || stage == "shared"
         if building {
             house.addChild(node)

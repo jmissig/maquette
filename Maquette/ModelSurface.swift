@@ -18,7 +18,7 @@ struct ModelSurface: View {
                 SceneView(scene.graph, pointOfView: scene.camera, renderers: [scene.renderer])
                     .sceneCamera(matrix: .constant(scene.framing.viewMatrix(in: proxy.size, look: gyro.rotation)),
                                  override: scene.framing.projection(in: proxy.size))
-                    .sceneShadows(scene.shadows)
+                    .sceneShadows(scene.activeShadows)
                     .sceneAntialiasing(sampleCount: scene.sampleCount)
                     .onSceneFrameTimingChange(id: showDebug) { timing in
                         if showDebug { meter.sample(fps: timing.currentFPS, gpuTime: timing.gpuTime, graph: scene.graph) }

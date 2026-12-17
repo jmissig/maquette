@@ -18,7 +18,7 @@ The bottom-right selector follows the [document’s floor list](docs/export.md#f
 
 Terrain appears first when present. Explore it while the exterior and building details load. A [site package](docs/export.md#assembled-site-comparisons) then adds neighboring buildings, distant terrain and vegetation without moving the camera. Zoom farther out on documents with surrounding terrain. Floor cuts and 2D drawings isolate the building. A failed later stage leaves the partial model available; Reload Model reopens the package from the beginning.
 
-During camera movement, the viewer keeps the geometry, antialiasing and sunlight, uses a smaller shadow filter and skips ambient occlusion and contact shadows. Full shading returns after 240 ms without a camera change.
+During camera movement, the viewer keeps the geometry, antialiasing and sunlight, skips the shadow caster pass, ambient occlusion and contact shadows. Full shading returns after 240 ms without a camera change.
 
 Select the ladybug (**Debug Statistics**, ⇧⌘D) in the toolbar to show or hide the readout, including in TestFlight. It starts off. The readout doesn't intercept gestures or send telemetry.
 
@@ -64,3 +64,19 @@ swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors \
 Compare `full` and `motion` for matched wide and close orbits, then `spin` for repeated full turns at two tilts. The harness uses a single offscreen renderer at 2560 × 1440, discards the first four frames of each phase for timing and checks lighting restoration. Each frame waits for GPU completion. Wall time includes that wait; neither it nor GPU time alone is live FPS. Compare app footprint, Metal allocations (not additive to footprint) and the process peak from `time`. Repeat on hardware for gesture responsiveness, peak load and memory pressure.
 
 On SceneSprockets updates, recheck whether its glTF → scene → PBR path still packs all vertices per submesh, and whether transparent ordering still creates new cached models before a second PBR depth sort. Compare a full-quality `--render-orbit` capture and repeated rotations before retiring the workarounds.
+
+### Comparing the full site with WebGL
+
+Use the same trusted full-site document for both runs. With the profiling build above, capture a single motion run. Pass a local site-cabin checkout with its existing npm dependencies (Three.js and esbuild). No website files are changed.
+
+```sh
+MAQUETTE_PRINT_POSES=1 "$app" --profile-model "$MODEL" motion > "$work/motion.log"
+grep 'median ms' "$work/motion.log"
+node Tools/compare-webgl.mjs "$MODEL" "$work/motion.log" /path/to/site-cabin
+```
+
+Open the printed loopback URL in Safari on this Mac. The server exposes only the comparison script, poses and selected GLBs at a random path. Stop it with Control-C after the results appear; it stops accepting connections after two minutes. Do not share the URL or the private model.
+
+The comparison uses identical full-detail stages (no temporary rim or interior), camera matrices and orthographic spans at 2560 × 1440. Check the reported GPU and sample count. The Three.js control uses the site's exterior hemisphere and sunlight, not Maquette's PBR environment or the production site's optimized assets. WebGL reads one pixel to force completion; Metal waits for submission completion. Compare median wall times, not Metal GPU time against web wall time. Neither measures live frame pacing. Run separately, with no builds or other benchmarks competing for the GPU.
+
+For plant changes, check the profile's placement, primitive and batch counts and compare the same full-quality orbit PNG before and after. Multiple opaque primitives can belong to one placed plant. Check repeated spin phases for memory growth and verify that detail and shadows return at rest.

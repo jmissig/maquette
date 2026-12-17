@@ -88,6 +88,7 @@ enum ReviewFrame {
         let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
                                              depthUsage: Shadows.requiredDepthUsage)
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let printPoses = ProcessInfo.processInfo.environment["MAQUETTE_PRINT_POSES"] == "1"
         print("mode", mode, "samples", scene.sampleCount)
         let paths = [("start", 1.5), ("wide", 1.5), ("close", 6.0),
                      ("reset", 1.5), ("repeat", 6.0), ("idle", 1.5)]
@@ -107,18 +108,22 @@ enum ReviewFrame {
                 if moving { scene.cameraMoved() }
                 guard (scene.graph.environment.ambientOcclusion == nil) == moving,
                       (scene.graph.environment.contactShadows == nil) == moving,
-                      scene.shadows.softness == (moving ? 1 : 3) else {
+                      (scene.activeShadows == nil) == moving else {
                     throw PackageIssue("Lighting did not follow camera motion.")
                 }
                 if rotating {
                     camera.orbit(yawBy: mode == "spin" ? 2 * .pi / Float(steps) : 0.015, tiltBy: 0)
+                }
+                if printPoses && (phase == "wide" || phase == "close") {
+                    let view = camera.viewMatrix(in: size)
+                    print("pose", phase, [camera.halfHeight(in: size)] + (0..<4).flatMap { c in (0..<4).map { r in view[c][r] } })
                 }
                 let start = CACurrentMediaTime()
                 let elapsed = try autoreleasepool {
                     let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
                         cameraMatrix: camera.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
                         renderers: [scene.renderer], cameraOverride: camera.projection(in: size),
-                        shadows: scene.shadows, sampleCount: scene.sampleCount)
+                        shadows: scene.activeShadows, sampleCount: scene.sampleCount)
                     return try renderer.render(element).gpuTime
                 }
                 if index >= 4 {
@@ -144,7 +149,7 @@ enum ReviewFrame {
         let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
             cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
             renderers: [scene.renderer], cameraOverride: scene.framing.projection(in: size),
-            shadows: scene.shadows, sampleCount: scene.sampleCount)
+            shadows: scene.activeShadows, sampleCount: scene.sampleCount)
         let image = try renderer.render(element).cgImage
         let bitmap = NSBitmapImageRep(cgImage: image)
         guard let data = bitmap.representation(using: .png, properties: [:]) else {
