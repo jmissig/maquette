@@ -216,7 +216,7 @@ enum ReviewFrame {
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 if args[1] == "--check-floors" {
@@ -278,6 +278,10 @@ enum ReviewFrame {
                     }
                 }
                 guard let scene = session.scene else { throw PackageIssue("No scene loaded.") }
+                if args[1] == "--render-lighting" {
+                    try renderLighting(scene, to: output)
+                    exit(0)
+                }
                 if args[1] == "--check-interior" {
                     guard let floor = scene.floors.last, floor.cutY != nil, scene.contents["interior"] == nil else {
                         throw PackageIssue("Expected a deferred room with floors.")
@@ -539,6 +543,45 @@ enum ReviewFrame {
         camera.reframe(from: CGPoint(x: size.width / 2, y: size.height / 2),
                        to: CGPoint(x: size.width * 15 / 32, y: size.height * 77 / 144),
                        factor: 1.45, in: size)
+    }
+
+    private static func renderLighting(_ scene: BuildingScene, to output: URL) throws {
+        let camera = scene.framing.matrix
+        let floor = scene.selectedFloor
+        let count = scene.graph.statistics.triangleCount
+        func capture(_ mode: Sunlight.Mode, _ time: Double, _ name: String) throws {
+            var light = Sunlight()
+            light.mode = mode
+            light.fraction = time
+            scene.setSunlight(light)
+            guard scene.lightingError == nil, scene.sunlight == light,
+                  scene.framing.matrix == camera, scene.selectedFloor == floor else {
+                throw PackageIssue("Lighting changed framing, floor or failed to apply.")
+            }
+            for stage in scene.contents.values {
+                let drawn = Set(stage.picking.values.map(\.node))
+                for handle in stage.handles.values {
+                    guard let seasons = handle.object?.seasons else { continue }
+                    guard drawn.contains(handle.node) == seasons.contains(mode.season) else {
+                        throw PackageIssue("Incorrect seasonal visibility.")
+                    }
+                }
+            }
+            let sample = light.sample(scene.solar)
+            guard (scene.lightingFrame.shadows != nil) == (sample.intensity > 0) else {
+                throw PackageIssue("Unexpected shadow pass for \(name)")
+            }
+            print(name, light.minute, sample.direction, sample.intensity, scene.graph.statistics.triangleCount)
+            try render(scene, to: output.deletingPathExtension().appendingPathExtension(name + ".png"))
+        }
+        try capture(.overcast, 0.5, "overcast")
+        try capture(.summer, 0.5, "summer")
+        try capture(.winter, 0.5, "winter")
+        try capture(.winter, 0.5 + 5.0 / 18, "winter-17")
+        try capture(.winter, 1, "night")
+        try capture(.summer, 0.5 + 5.0 / 18, "summer-17")
+        try capture(.overcast, 0.5, "restored")
+        guard count == scene.graph.statistics.triangleCount else { throw PackageIssue("Geometry did not restore.") }
     }
 
     private static func render(_ scene: BuildingScene, to output: URL) throws {

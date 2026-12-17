@@ -50,6 +50,8 @@ def write_stage(folder, role, objects, paint):
     records = []
     for obj in objects:
         if 'maquette_id' not in obj:
+            if 'maquette_seasons' in obj:
+                raise ValueError(f'{obj.name}: seasonal objects need maquette_id')
             continue
         matches = [i for i, n in enumerate(doc['nodes']) if 'mesh' in n and n.get('name') == obj.name]
         if len(matches) != 1:
@@ -57,7 +59,7 @@ def write_stage(folder, role, objects, paint):
         record = dict(node=matches[0], id=obj['maquette_id'])
         if 'maquette_assembly' in obj:
             record['assembly'] = obj['maquette_assembly']
-        for key in ('rooms', 'layers', 'visibleOn'):
+        for key in ('rooms', 'layers', 'visibleOn', 'seasons'):
             if 'maquette_' + key in obj:
                 record[key] = json.loads(obj['maquette_' + key])
         records.append(record)
@@ -114,6 +116,8 @@ def main(destination, camera=None, collections=None, ground=None, floors=None, f
             plan['frontYaw'] = front_yaw
     rules['validate'](plan, reuse=building_from is not None)
     checks['check_floors'](plan.get('floors', []))
+    if 'solar' in plan:
+        checks['check_solar'](plan['solar'])
     scene = bpy.context.scene
     if 'scene' in plan and scene.name != plan['scene']:
         raise ValueError('Wrong active scene for this recipe: ' + scene.name)
@@ -134,6 +138,8 @@ def main(destination, camera=None, collections=None, ground=None, floors=None, f
     else:
         if 'frontYaw' in plan:
             opening['frontYaw'] = plan['frontYaw']
+        if 'solar' in plan:
+            manifest['solar'] = plan['solar']
         if 'floors' in plan:
             manifest['floors'] = plan['floors']
     stages = {'ground': [], 'exterior': [], 'shared': [], 'interior': []}

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from assemble_site import active, pack, resource, unpack
+from assemble_site import active, pack, plant_metadata, resource, unpack
 
 
 class SiteTests(unittest.TestCase):
@@ -26,6 +26,14 @@ class SiteTests(unittest.TestCase):
             textures=[dict(source=0)], images=[dict(mimeType='image/png', uri=self.uri)],
             accessors=[dict(bufferView=0), dict(bufferView=0)],
             bufferViews=[dict(buffer=0, byteLength=4)])
+
+    def test_leaves(self):
+        nodes = active(self.doc)
+        nodes[1]['extras'].update(seasonVisibility='leafOn', treePlacement='tree-a')
+        self.assertEqual(plant_metadata(nodes), [dict(node=1, id='foliage:tree-a', seasons=['summer'])])
+        del nodes[1]['extras']['treePlacement']
+        with self.assertRaises(ValueError):
+            plant_metadata(nodes)
 
     def test_selection_and_references(self):
         nodes = active(self.doc)

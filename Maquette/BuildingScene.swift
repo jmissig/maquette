@@ -24,6 +24,44 @@ import simd
     let sampleCount = MTLCreateSystemDefaultDevice()?.supportsTextureSampleCount(4) == true ? 4 : 1
     let camera: SceneGraph.Node
     private let sun: SceneGraph.Node
+    let solar: Building.SolarTable?
+    private(set) var sunlight = Sunlight()
+    private(set) var lightingError: String?
+    private var hasDirectLight = true
+
+    func setSunlight(_ next: Sunlight) {
+        guard next != sunlight else { return }
+        lightingError = nil
+        if next.mode.season != sunlight.mode.season {
+            do {
+                try update(edits, floor: selectedFloor, season: next.mode.season)
+            } catch {
+                lightingError = error.localizedDescription
+                return
+            }
+        }
+        sunlight = next
+        let sample = next.sample(solar)
+        hasDirectLight = sample.intensity > 0
+        // Exposure dims baked/unlit landscape paint as well. Compensate the
+        // two physical light sources so each still follows its own curve.
+        graph.environment.exposure = sample.sky
+        graph.environment.intensity = sample.fill / sample.sky
+        graph.environment.background = .color(SIMD4(SIMD3<Float>(0.80, 0.79, 0.74) * sample.sky, 1))
+        sun.content = .light(.directional(color: [1, 0.91, 0.79], intensity: sample.intensity / sample.sky))
+        if next.mode == .overcast {
+            sun.transform = .init(position: [-6, 7, 2], lookingAt: .zero)
+            invalidate()
+        } else {
+            setSun(direction: sample.direction)
+        }
+        updateContactShadows()
+    }
+
+    private func updateContactShadows() {
+        graph.environment.contactShadows = moving || !hasDirectLight ? nil
+            : .init(length: 0.45, thickness: 0.10, strength: 0.7)
+    }
 
     func setSun(direction: SIMD3<Float>) {
         let length = simd_length(direction)
@@ -57,7 +95,7 @@ import simd
         return projection
     }
 
-    var lightingFrame: StaticShadows.Frame { shadows.frame(graph: graph, moving: moving) }
+    var lightingFrame: StaticShadows.Frame { shadows.frame(graph: graph, moving: moving || !hasDirectLight) }
     private(set) var moving = false
     private let shadows: StaticShadows
     #if MAQUETTE_PROFILE
@@ -93,16 +131,17 @@ import simd
     }
 
     func apply(_ edit: StageContents.Edit) throws {
-        try update(edit, floor: selectedFloor)
+        try update(edit, floor: selectedFloor, season: sunlight.mode.season)
     }
 
-    private func update(_ edit: StageContents.Edit, floor: Building.Floor?) throws {
+    private func update(_ edit: StageContents.Edit, floor: Building.Floor?, season: Building.Season) throws {
         var pending: [(StageContents, StageContents.Snapshot)] = []
         let rooms = edits.hiddenRooms.symmetricDifference(edit.hiddenRooms)
         let changed = edits.hiddenLayers.symmetricDifference(edit.hiddenLayers)
         for stage in contents.values {
             let building = ["shared", "exterior", "interior"].contains(stage.label)
             guard (building && selectedFloor != floor) || stage.handles.values.contains(where: {
+                if season != sunlight.mode.season, $0.object?.seasons != nil { return true }
                 if let membership = $0.object?.rooms, !rooms.isDisjoint(with: membership) { return true }
                 if let layers = $0.object?.layers, !changed.isDisjoint(with: layers) { return true }
                 guard let key = $0.selection else { return false }
@@ -110,7 +149,7 @@ import simd
                     || edits.translucent.contains(key) != edit.translucent.contains(key)
                     || (edits.highlight == key) != (edit.highlight == key)
             }) else { continue }
-            pending.append((stage, try stage.prepare(edit, floor: building ? floor : nil)))
+            pending.append((stage, try stage.prepare(edit, floor: building ? floor : nil, season: season)))
         }
         for (stage, snapshot) in pending { stage.publish(snapshot) }
         if !pending.isEmpty { invalidate() }
@@ -120,7 +159,7 @@ import simd
     func selectFloor(_ floor: Building.Floor) {
         sectionError = nil
         guard floor != selectedFloor, floors.contains(floor) else { return }
-        do { try update(edits, floor: floor) } catch {
+        do { try update(edits, floor: floor, season: sunlight.mode.season) } catch {
             sectionError = error.localizedDescription
             return
         }
@@ -131,7 +170,9 @@ import simd
         invalidate()
     }
 
-    init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor], hasSurround: Bool) throws {
+    init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor], hasSurround: Bool,
+         solar: Building.SolarTable?) throws {
+        self.solar = solar
         self.floors = floors
         selectedFloor = floors.first
         let pbr = PBRMaterialRenderer(environment: environment, environmentIntensity: 0.62)
@@ -164,7 +205,7 @@ import simd
         self.moving = moving
         invalidate()
         graph.environment.ambientOcclusion = moving ? nil : .init(radius: 0.65, intensity: 1.15, sampleCount: 20)
-        graph.environment.contactShadows = moving ? nil : .init(length: 0.45, thickness: 0.10, strength: 0.7)
+        updateContactShadows()
     }
 
     @ObservationIgnored private var restoreLighting: Task<Void, Never>?
@@ -219,7 +260,7 @@ import simd
            !asset.hasTransmission {
             let storage = try StageContents(asset.model, stage: info, order: order)
             let floor = ["shared", "exterior", "interior"].contains(stage) ? selectedFloor : nil
-            storage.publish(try storage.prepare(edits, floor: floor))
+            storage.publish(try storage.prepare(edits, floor: floor, season: sunlight.mode.season))
             contents[stage] = storage
             node = storage.root
         } else {

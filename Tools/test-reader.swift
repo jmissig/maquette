@@ -30,7 +30,8 @@ struct ReaderChecks {
         tagged["objects"] = [part]
         let room = try read(stages: [tagged])
         precondition(room.stages.first?.objects?.first?.assembly == "sofa")
-        for bad in [["node": -1], ["id": " "], ["layers": ["a", "a"]], ["visibleOn": ["missing"]]] as [[String: Any]] {
+        for bad in [["node": -1], ["id": " "], ["layers": ["a", "a"]], ["visibleOn": ["missing"]],
+                    ["seasons": ["spring"]], ["seasons": ["winter", "winter"]], ["seasons": []]] as [[String: Any]] {
             tagged["objects"] = [part.merging(bad) { _, new in new }]
             reject("invalid object", try read(stages: [tagged]))
         }

@@ -51,11 +51,8 @@ Work in order within each dependency chain. Each **Review** asks Julian to judge
 
 ## 6. Sun, seasons and snow
 
-Can start after §3 once coordinates and material behavior are reliable. Recheck through windows after §5.
-
-- [ ] Export site orientation, geographic/time-zone inputs or registered solar samples, seasonal dates, foliage groups, optional snow geometry and shelter footprints. Verify local noon against a known shadow direction, not the device clock. Decide how dates and clock labels should be presented.
-- [ ] Implement fixed overcast without a time slider; summer/winter with site-local time scrubbing from early morning through darkness. Update sun direction, shadows, ambient fill, sky and unlit ground coherently. Match earlier winter twilight.
-- [ ] Fade leaves without hiding trunks or mutating shared materials. Load accumulated snow lazily, reuse it, expose failure/retry and add falling snow sheltered by roofs. Test rapid reversal and choosing winter before plants load: no green flash or stale snow.
+- [ ] Verify the registered solar table and model north against a known shadow at each site. Check interior and exterior light while scrubbing on iPad, including painted surfaces and window transmission. Measure redraw latency and shadow quality near the house.
+- [ ] Check rapid reversals and selecting Winter before vegetation loads on device. Assess foliage fades and lazy snow residency/retry for larger studies. Author shelter footprints before adding falling snow.
 - [ ] **Review:** show matched morning/noon/evening frames in both seasons and the overcast baseline. Check indoor light, winter shelter and moving shadows at neighborhood and room scales. Tune art direction separately from physical orientation.
 
 ## 7. Additional ways to look and move

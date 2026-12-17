@@ -29,11 +29,38 @@ nonisolated struct Building: Decodable {
         }
     }
 
+    nonisolated enum Season: String, Decodable { case summer, winter }
+
+    nonisolated struct SolarTable: Decodable {
+        let step: Int
+        let north: Float?
+        let summer, winter: [[Float]]
+
+        init(from decoder: Decoder) throws {
+            let data = try decoder.container(keyedBy: Keys.self)
+            step = try data.decode(Int.self, forKey: .step)
+            north = try data.decodeIfPresent(Float.self, forKey: .north)
+            summer = try data.decode([[Float]].self, forKey: .summer)
+            winter = try data.decode([[Float]].self, forKey: .winter)
+            guard (1...60).contains(step), 1440 % step == 0, (-360...360).contains(north ?? 0),
+                  [summer, winter].allSatisfy({ rows in
+                      rows.count == 1440 / step + 1 && rows.allSatisfy {
+                          $0.count == 2 && (0...360).contains($0[0]) && (-90...90).contains($0[1])
+                      }
+                  }) else { throw PackageIssue("Invalid solar table.") }
+        }
+
+        private enum Keys: CodingKey { case step, north, summer, winter }
+    }
+
+    let solar: SolarTable?
+
     nonisolated struct Object: Decodable, Hashable {
         let node: Int
         let id: String
         let assembly: String?
         let layers, rooms, visibleOn: [String]?
+        let seasons: [Season]?
     }
 
     nonisolated struct Stage: Decodable {
@@ -82,6 +109,9 @@ nonisolated struct Building: Decodable {
         for stage in building.stages {
             var mapped = Set<Int>()
             for object in stage.objects ?? [] {
+                if let seasons = object.seasons, seasons.isEmpty || Set(seasons).count != seasons.count {
+                    throw PackageIssue("Invalid seasonal membership.")
+                }
                 let tags = [object.layers, object.rooms, object.visibleOn].compactMap { $0 }
                 let names = [object.id] + [object.assembly].compactMap { $0 } + tags.flatMap { $0 }
                 guard names.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),

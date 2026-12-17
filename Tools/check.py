@@ -13,6 +13,19 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def check_solar(table):
+    require(isinstance(table, dict), 'expected solar table')
+    step, north = table.get('step'), table.get('north', 0)
+    require(type(step) is int and 1 <= step <= 60 and 1440 % step == 0, 'invalid solar cadence')
+    require(type(north) in (int, float) and -360 <= north <= 360, 'invalid north')
+    for season in ('summer', 'winter'):
+        rows = table.get(season)
+        require(isinstance(rows, list) and len(rows) == 1440 // step + 1, 'incomplete solar day')
+        for pair in rows:
+            require(isinstance(pair, list) and len(pair) == 2 and all(type(v) in (int, float) for v in pair)
+                    and 0 <= pair[0] <= 360 and -90 <= pair[1] <= 90, 'invalid azimuth/elevation')
+
+
 def check_floors(floors):
     require(isinstance(floors, list), 'expected an ordered floor list')
     ids = set()
@@ -67,7 +80,7 @@ def check_objects(stage, nodes, floors, seen):
     require(isinstance(records, list), 'expected objects array')
     for item in records:
         require(isinstance(item, dict) and not set(item) - {
-            'node', 'id', 'assembly', 'layers', 'rooms', 'visibleOn'}, 'unknown object data')
+            'node', 'id', 'assembly', 'layers', 'rooms', 'visibleOn', 'seasons'}, 'unknown object data')
         node = item.get('node')
         require(type(node) is int and 0 <= node < len(nodes) and 'mesh' in nodes[node]
                 and node not in mapped, 'invalid or duplicate object node')
@@ -77,10 +90,12 @@ def check_objects(stage, nodes, floors, seen):
                 require(isinstance(item.get(name), str) and item[name].strip(), 'invalid object ID')
         require(item['id'] not in seen, 'duplicate object ID')
         seen.add(item['id'])
-        for key in ('rooms', 'layers', 'visibleOn'):
+        for key in ('rooms', 'layers', 'visibleOn', 'seasons'):
             tags = item.get(key, [])
             require(isinstance(tags, list) and all(isinstance(t, str) and t.strip() for t in tags)
                     and len(set(tags)) == len(tags), 'invalid or repeated membership')
+        if 'seasons' in item:
+            require(item['seasons'] and set(item['seasons']) <= {'summer', 'winter'}, 'invalid seasons')
         require(set(item.get('visibleOn', [])) <= floors, 'unknown floor')
 
 
@@ -91,6 +106,8 @@ def check(folder):
     require(data['version'] == 1 and data['stages'], 'invalid version or empty package')
     yaw = data.get('opening', {}).get('frontYaw', 0)
     require(type(yaw) in (int, float) and -360 <= yaw <= 360, 'invalid front yaw')
+    if 'solar' in data:
+        check_solar(data['solar'])
     check_floors(data.get('floors', []))
     ids = set()
     objects = set()

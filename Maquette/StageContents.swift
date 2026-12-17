@@ -108,7 +108,7 @@ final class StageContents {
         var picking: [SceneGraph.Node.ID: Placement] = [:]
     }
 
-    func prepare(_ edit: Edit, floor: Building.Floor?) throws -> Snapshot {
+    func prepare(_ edit: Edit, floor: Building.Floor?, season: Building.Season) throws -> Snapshot {
         var result = Snapshot()
         var variants: [Variant: PBRMaterial] = [:]
         var sectionOrder = order + 1
@@ -123,6 +123,7 @@ final class StageContents {
         for item in original.opaqueInstances + original.blendedInstances {
             guard let handle = handles[item.nodeIndex], let mesh = graphMeshes[item.primitive.key],
                   pose.isVisible(item.nodeIndex) else { continue }
+            if let seasons = handle.object?.seasons, !seasons.contains(season) { continue }
             if let layers = handle.object?.layers, !edit.hiddenLayers.isDisjoint(with: layers) { continue }
             if let rooms = handle.object?.rooms, !edit.hiddenRooms.isDisjoint(with: rooms) { continue }
             let matrix = pose.worldMatrices[item.nodeIndex] * item.instanceMatrix

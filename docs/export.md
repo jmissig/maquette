@@ -181,6 +181,43 @@ Read manifest.json last in the export process, first in the viewer. Geometry is 
 
 Only render-enabled meshes from the requested collections participate. The current input adapter maps skin68 site/both/rooms to exterior/shared/interior; missing means both. This legacy tag is not a runtime requirement. Export no arbitrary custom properties. Neither Blender display names nor node order is a persistent ID. Before full document support add origin/north, bounds, revision, resource policy and required-stage semantics. Keep private paths out of public manifests.
 
+### Sun and seasons
+
+The optional v1 recipe field `solar` is copied into the manifest. It contains:
+
+- `step`: whole minutes per sample (1–60, evenly dividing 1440).
+- `summer` and `winter`: each an array of exactly `1440 / step + 1` pairs
+  `[azimuth, apparentElevation]`, in degrees, starting at local 00:00 and including
+  the next midnight. Azimuth is clockwise from true north (0–360), elevation −90…90.
+  Supply the property's representative dates in **site wall time**, including DST.
+- `north` (optional, −360…360): true bearing of model −Z, default 0. +Y is up.
+  At zero, +X is east. This is independent of the building's front elevation.
+
+For a registered midyear/winter study, generate both days offline at five-minute cadence
+(289 pairs each). Use the property's coordinates, time zone and approved dates. No live
+location or time-zone lookup is needed. Do not copy one property's table to another.
+The viewer interpolates directions, fades direct light at the horizon, and keeps some
+sky fill when dark. Untabled packages use an illustrative 40°N path, not a site study.
+
+For seasonal geometry give each static mesh a stable `maquette_id` and optional
+`maquette_seasons` Blender string containing JSON, e.g. `["summer"]` for deciduous
+leaves or `["winter"]` for accumulated snow. Keep trunks separate and untagged.
+The corresponding stage record is e.g.
+`{"node":3,"id":"aspen-4:leaves","seasons":["summer"]}`. Only summer and winter
+are valid; no empty lists or repeats. Omit for year-round geometry. Overcast uses
+summer visibility. Membership applies per placement, before floor or layer filters;
+tag every part of a seasonal assembly. It does not propagate down a hierarchy.
+
+For the schema-5 adapter, add `--solar /path/to/solar-table.json` and optionally
+`--snow` to the assembly command above. The adapter maps leafOn by treePlacement,
+and embeds the single registered snow surface in the plants stage as winter-only.
+Snow is loaded once with vegetation; no falling snow or network access. Use a new
+package and the updated viewer (old readers ignore seasonal membership).
+Run the Debug Mac executable with `--render-lighting "$MODEL" "$work/light.png"`
+for matched views and a visibility/restore check. Compile `Tools/test-sunlight.swift`
+with `Maquette/PackageReader.swift` and `Maquette/Sunlight.swift`; run without arguments
+or with a registered northern study table for the 5 PM summer/winter contrast check.
+
 ### Optional static object metadata
 
 Set `maquette_id` (a unique nonempty string per authored part) on Blender mesh objects.

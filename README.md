@@ -12,6 +12,12 @@ Choose Iso for the miniature, 2D for an overhead plan, or Perspective for depth.
 
 The floor picker follows the [document’s floor list](docs/export.md#floors-and-elevations). Pick the first entry for the whole building. Choosing a lower floor cuts the visible building at its authored height without changing the view. You can choose a floor while the building loads. If the document includes a separate interior, the first cut loads it on demand. Keep exploring while it loads; Retry Floor retries just the interior if it fails. Returning to the first entry restores the exterior. Terrain is hidden for cuts and 2D drawings. Documents without multiple entries don’t show the selector.
 
+## Lighting
+
+Open Lighting (cloud, sun or snowflake) in the toolbar. **Overcast** keeps the opening light fixed and uses summer geometry. **Summer** and **Winter** share a 5 AM–9 PM slider with clock noon at the center. Switch seasons at the same hour to compare shadows, without moving the camera or changing floors. The clock belongs to the model, not your device.
+
+A [solar table and seasonal tags](docs/export.md#sun-and-seasons) make the comparison site-specific. Without a table, the viewer labels its example sun path as approximate. Untagged objects stay visible in both seasons; snow and leaf removal require authored geometry. This is a visual study, not a measure of indoor illuminance.
+
 ## Camera controls
 
 - **iPad and iPhone:** drag one finger to turn and tilt the model. Slide two fingers to pan, pinch to zoom, or combine the two. The point between your fingers follows them.

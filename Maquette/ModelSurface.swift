@@ -63,6 +63,10 @@ struct ModelSurface: View {
                     #endif
                     .toolbar {
                         ToolbarItemGroup {
+                            LightingControls(sunlight: Binding(
+                                get: { scene.sunlight },
+                                set: { scene.setSunlight($0) }
+                            ), registered: scene.solar != nil, error: scene.lightingError)
                             Menu("Camera Controls", systemImage: "rotate.3d") {
                                 Section {
                                     zoomIn

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check import check, check_floors, check_objects, check_static
+from check import check, check_floors, check_objects, check_solar, check_static
 from ground import light_paint
 from recipe import matching_frame, validate
 from uv import compact
@@ -25,15 +25,24 @@ class ExportTests(unittest.TestCase):
                 check_static(doc)
 
     def test_objects(self):
-        chair = dict(node=1, id='chair', assembly='set', rooms=['room'], layers=['furniture'], visibleOn=['ground'])
+        chair = dict(node=1, id='chair', assembly='set', rooms=['room'], layers=['furniture'], visibleOn=['ground'], seasons=['summer'])
         nodes = [{}, {'mesh': 0}, {'mesh': 0}]
         check_objects(dict(objects=[chair]), nodes, {'ground'}, set())
         for change in (dict(node=0), dict(node=3), dict(node=True), dict(id=' '), dict(visibleOn=['x']),
-                       dict(rooms='X'), dict(layers=['a', 'a']), dict(other='secret')):
+                       dict(rooms='X'), dict(layers=['a', 'a']), dict(other='secret'),
+                       dict(seasons=[]), dict(seasons=['spring']), dict(seasons=['winter', 'winter'])):
             with self.assertRaises(ValueError):
                 check_objects(dict(objects=[dict(chair, **change)]), nodes, {'ground'}, set())
         with self.assertRaises(ValueError):
             check_objects(dict(objects=[chair, dict(chair, node=2)]), nodes, {'ground'}, set())
+
+    def test_solar(self):
+        table = dict(step=60, summer=[[180, 65]] * 25, winter=[[180, 20]] * 25)
+        check_solar(table)
+        for bad in (dict(step=0), dict(step=59), dict(north=361), dict(summer=[]),
+                    dict(winter=[[0, 91]] * 25), dict(winter=[[False, 0]] * 25)):
+            with self.assertRaises(ValueError):
+                check_solar(dict(table, **bad))
 
     def test_property_recipes(self):
         plan = json.loads(Path(__file__).with_name('fixture-recipe.json').read_text())

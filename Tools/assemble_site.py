@@ -163,9 +163,34 @@ def pack(doc, binary, nodes, folder, local=None):
     return header + payload + struct.pack('<I4s', len(raw), b'BIN\0') + raw
 
 
-def build(base, scene, destination, rim=None, retain_ground=None):
+def plant_metadata(nodes):
+    records = []
+    for i, node in enumerate(nodes):
+        tags = node.get('extras', {})
+        if 'seasonVisibility' not in tags:
+            continue
+        placement = tags.get('treePlacement')
+        require(tags['seasonVisibility'] == 'leafOn' and isinstance(placement, str) and placement.strip(),
+                'unknown seasonal placement')
+        records.append(dict(node=i, id='foliage:' + placement, seasons=['summer']))
+    return records
+
+
+def snow_overlay(folder, source):
+    uri = source.get('overlays', {}).get('snow', {}).get('uri')
+    doc, binary = unpack(resource(folder, uri, 'snow', ('.glb',)))
+    nodes = active(doc)
+    require(len(nodes) == 1, 'expected a single registered snow surface')
+    return doc, binary, nodes
+
+
+def build(base, scene, destination, rim=None, retain_ground=None, solar=None, snow=False):
     manifest = check(base)
     source = json.loads(scene.read_text())
+    if solar:
+        from check import check_solar
+        manifest['solar'] = json.loads(solar.read_text())
+        check_solar(manifest['solar'])
     require(source['schemaVersion'] == 5, 'expected schema 5')
     files = {stage['id']: stage['uri'] for stage in source['stages']}
     require(len(files) == len(source['stages']) and set(SITE) <= files.keys(), 'missing or duplicate stage')
@@ -195,11 +220,17 @@ def build(base, scene, destination, rim=None, retain_ground=None):
         if role == 'ground' and retain_ground:
             require(set(retain_ground).isdisjoint(n.get('name') for n in nodes), 'duplicate local mesh')
             local = local_doc, local_bin, active(local_doc, retain_ground)
+        records = plant_metadata(nodes) if role == 'plants' else []
+        if role == 'plants' and snow:
+            local = snow_overlay(scene.parent, source)
+            records.append(dict(node=len(nodes), id='site:snow', seasons=['winter']))
         payload = pack(doc, binary, nodes, scene.parent, local)
         dest = destination / (role + '.glb')
         dest.write_bytes(payload)
         stages.append(dict(id=role, file=dest.name, meshNodes=len(nodes) + (len(local[2]) if local else 0),
                            sha256=hashlib.sha256(payload).hexdigest()))
+        if records:
+            stages[-1]['objects'] = records
     order = ['ground', 'rim', 'exterior', 'shared', 'neighborhood', 'surround', 'plants', 'interior']
     manifest['stages'] = sorted(stages, key=lambda stage: order.index(stage['id']))
     (destination / 'manifest.json').write_text(json.dumps(manifest, indent=2, allow_nan=False) + '\n')
@@ -212,4 +243,6 @@ if __name__ == '__main__':
         parser.add_argument(arg, type=Path)
     parser.add_argument('--retain-ground', nargs='+', help='Retain exact additional meshes from base ground')
     parser.add_argument('--rim', nargs='+', help='Exact optional display edge meshes in the base ground')
+    parser.add_argument('--solar', type=Path, help='Registered solar table JSON for this property')
+    parser.add_argument('--snow', action='store_true', help='Include the registered winter snow surface')
     build(**vars(parser.parse_args()))

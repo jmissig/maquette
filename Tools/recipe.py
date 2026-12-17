@@ -15,7 +15,7 @@ def names(values):
 
 
 def validate(recipe, reuse=False):
-    keys(recipe, ('version', 'scene', 'camera', 'building', 'ground', 'frontYaw', 'floors'), 'recipe')
+    keys(recipe, ('version', 'scene', 'camera', 'building', 'ground', 'frontYaw', 'floors', 'solar'), 'recipe')
     if type(recipe.get('version')) is not int or recipe['version'] != 1:
         raise ValueError('Expected export recipe version 1')
     camera = recipe.get('camera')
@@ -43,7 +43,7 @@ def validate(recipe, reuse=False):
         if 'finishes' in ground:
             keys(ground['finishes'], ('colors', 'surfaces'), 'finishes')
     if reuse:
-        if 'ground' not in recipe or any(k in recipe for k in ('building', 'frontYaw', 'floors')):
+        if 'ground' not in recipe or any(k in recipe for k in ('building', 'frontYaw', 'floors', 'solar')):
             raise ValueError('Ground replacement inherits the entire building and metadata')
         return
     building = recipe.get('building')

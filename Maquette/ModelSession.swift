@@ -162,7 +162,7 @@ import Observation
                 let environment = try await daylight.value
                 try Task.checkCancellation()
                 model = try BuildingScene(manifest.opening, environment: environment, floors: manifest.floors ?? [],
-                                          hasSurround: manifest.stages.contains { $0.id == "surround" })
+                                          hasSurround: manifest.stages.contains { $0.id == "surround" }, solar: manifest.solar)
             }
             try autoreleasepool { try model.attach(asset, stage: stage) }
             if stage.id == "ground" { groundTime = .now - start }
