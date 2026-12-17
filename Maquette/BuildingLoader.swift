@@ -35,7 +35,8 @@ nonisolated enum BuildingLoader {
         return try autoreleasepool {
             let chunks = try read(url) { try stage.chunks(in: $0) }
             try Task.checkCancellation()
-            let document = try JSONDecoder().decode(SwiftGLTF.Document.self, from: chunks.json)
+            var document = try JSONDecoder().decode(SwiftGLTF.Document.self, from: chunks.json)
+            document.separateStaticPrimitives()
             let container = SwiftGLTF.Container(document: document, binaryBuffer: chunks.binary)
             try Task.checkCancellation()
             let asset = try GLTFAsset(container: container, device: device)

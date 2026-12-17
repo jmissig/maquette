@@ -1,6 +1,8 @@
-#if os(macOS) && DEBUG
+#if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
 import AppKit
+import Metal
 import MetalSprockets
+import QuartzCore
 import SceneSprockets
 import SceneSprocketsPBR
 import simd
@@ -12,7 +14,7 @@ enum ReviewFrame {
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 let session = ModelSession(URL(fileURLWithPath: args[2]))
@@ -33,10 +35,65 @@ enum ReviewFrame {
                     }
                 }
                 guard let scene = session.scene else { throw PackageIssue("No scene loaded.") }
+                if args[1] == "--profile-model" {
+                    try await profile(scene, mode: args[3])
+                    exit(0)
+                }
                 if args[1] == "--render-orbit" { move(&scene.framing) }
                 try render(scene, to: output)
                 exit(0)
             } catch { print(error); exit(1) }
+        }
+    }
+
+    private static func profile(_ scene: BuildingScene, mode: String) async throws {
+        guard ["full", "motion", "spin"].contains(mode) else {
+            throw PackageIssue("Expected full, motion or spin.")
+        }
+        let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
+                                             depthUsage: Shadows.requiredDepthUsage)
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        print("mode", mode, "samples", scene.sampleCount)
+        let paths = [("start", 1.5), ("wide", 1.5), ("close", 6.0),
+                     ("reset", 1.5), ("repeat", 6.0), ("idle", 1.5)]
+        for (phase, zoom) in paths {
+            var camera = scene.initialCamera
+            camera.reframe(from: center, to: center, factor: zoom, in: size)
+            var gpu: [Double] = []
+            var wall: [Double] = []
+            let rotating = phase != "idle" && phase != "start"
+            let steps = rotating && mode == "spin" ? 90 : 24
+            if mode == "spin" { camera.orbit(yawBy: 0, tiltBy: -Float(zoom) / 20) }
+            let moving = rotating && mode != "full"
+            if phase == "idle" && mode != "full" {
+                try await Task.sleep(for: .milliseconds(350))
+            }
+            for index in 0..<steps {
+                if moving { scene.cameraMoved() }
+                guard (scene.graph.environment.ambientOcclusion == nil) == moving,
+                      (scene.graph.environment.contactShadows == nil) == moving,
+                      scene.shadows.softness == (moving ? 1 : 3) else {
+                    throw PackageIssue("Lighting did not follow camera motion.")
+                }
+                if rotating {
+                    camera.orbit(yawBy: mode == "spin" ? 2 * .pi / Float(steps) : 0.015, tiltBy: 0)
+                }
+                let start = CACurrentMediaTime()
+                let elapsed = try autoreleasepool {
+                    let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
+                        cameraMatrix: camera.matrix, aspectRatio: Float(size.width / size.height),
+                        renderers: [scene.renderer], cameraOverride: .orthographic(halfHeight: camera.halfHeight(in: size)),
+                        shadows: scene.shadows, sampleCount: scene.sampleCount)
+                    return try renderer.render(element).gpuTime
+                }
+                if index >= 4 {
+                    wall.append((CACurrentMediaTime() - start) * 1000)
+                    if let elapsed { gpu.append(elapsed * 1000) }
+                }
+                await Task.yield()
+            }
+            print(phase, "median ms", wall.sorted()[wall.count / 2], "gpu ms", gpu.isEmpty ? -1 : gpu.sorted()[gpu.count / 2],
+                  "MiB", (FrameMeter.footprint() ?? 0) >> 20, "Metal MiB", renderer.device.currentAllocatedSize >> 20)
         }
     }
 

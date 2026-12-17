@@ -46,7 +46,7 @@ import Observation
                 try Task.checkCancellation()
                 model = try BuildingScene(manifest.opening, environment: environment)
             }
-            try model.attach(asset, ground: stage.id == "ground")
+            try autoreleasepool { try model.attach(asset, ground: stage.id == "ground") }
             if stage.id == "ground" { groundTime = .now - start }
             if scene == nil { scene = model }
             try afterStage?(stage, model)

@@ -5,14 +5,16 @@ import SwiftUI
 @Observable final class FrameMeter {
     private var lastUpdate: ContinuousClock.Instant?
     private(set) var fps: Double?
+    private(set) var gpuMilliseconds: Double?
     private(set) var bytes: UInt64?
     private(set) var triangles: Int?
 
-    func sample(fps: Double, graph: SceneGraph) {
+    func sample(fps: Double, gpuTime: Double?, graph: SceneGraph) {
         let now = ContinuousClock.now
         if let lastUpdate, now - lastUpdate < .milliseconds(500) { return }
         lastUpdate = now
         self.fps = fps.isFinite && fps > 0 ? fps : nil
+        gpuMilliseconds = gpuTime.flatMap { $0.isFinite && $0 > 0 ? $0 * 1000 : nil }
         bytes = Self.footprint()
         triangles = graph.statistics.triangleCount
     }
@@ -39,6 +41,7 @@ struct PerformanceOverlay: View {
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 3) {
             row("FPS", meter.fps?.formatted(.number.precision(.fractionLength(0))))
+            row("GPU (ms)", meter.gpuMilliseconds?.formatted(.number.precision(.fractionLength(1))))
             row("App memory", meter.bytes.map { Int64($0).formatted(.byteCount(style: .memory, allowedUnits: .mb)) })
             row("Triangles", meter.triangles?.formatted())
             if let time = session.groundTime { row("Terrain ready", seconds(time)) }

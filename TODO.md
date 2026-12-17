@@ -6,9 +6,11 @@
 
 Work in order within each dependency chain. Each **Review** asks Julian to judge a concrete result before we multiply the work; continue independent tasks while waiting. Record decisions in the package spec, tests or durable guidance, not just here.
 
-## 1. Next: try the miniature on iPad
+## 1. Next: reduce memory and verify interaction on devices
 
-- [ ] Get a signed build onto the target iPad and make the private 636 comparison package available in Files. Start with a local copy; repeat with iCloud Drive. Keep private assets out of git.
+- [ ] Recheck the iPhone 16 Pro exit during 636 loading. Get a matching crash or jetsam report before attributing it to memory. Measure peak footprint through the first fully shaded frame, not just model readiness.
+- [ ] Repeat the M4 iPad Pro TestFlight comparison with Debug Statistics: wide orbit, zoom into the glass, orbit again, reset, repeat, rest. Compare FPS, GPU time and app memory with the first recording (15–17 FPS wide, 5–8 close, 2,866 → 3,097 MB). Check for lighting pops or stalls when full quality returns. Repeat without screen recording.
+- [ ] Profile CPU encoding and memory remaining after the [Mac orbit checks](README.md#profiling-the-renderer). Investigate the dense finish meshes before reducing texture quality. Recheck the two PBR caching workarounds when updating SceneSprockets.
 - [ ] **Review with Julian:** open the wide view, orbit to the other roof slope, pinch into a window, pan while pinching, lift one finger and keep turning. Watch for jumps, check reset and compare against the [Mac review frames](docs/export.md#matched-lighting-reviews). Tune pivot, sensitivity, zoom limits, material detail and shadow softness.
 - [ ] Measure cold and warm time to first usable frame, peak memory and responsiveness during gestures. Check rotation, multitasking, toolbar accessibility and gesture alternatives. Verify pointer direction, pinch anchoring and resize on Mac; check the compact controls on iPhone.
 - [ ] Close and open a different package. Test Finder/Files handoff, offline local open, incomplete iCloud downloads, cancellation, retry and switching mid-load. Verify the old model releases its resources and cannot replace the new one.

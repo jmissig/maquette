@@ -12,9 +12,11 @@ A native architectural model viewer for iPad, iPhone and Mac. Open a [Maquette p
 
 Terrain appears first when present. Explore it while the exterior and building details load. A failed later stage leaves the partial model available; Reload Model reopens the package from the beginning.
 
+During camera movement, the viewer keeps the geometry, antialiasing and sunlight, uses a smaller shadow filter and skips ambient occlusion and contact shadows. Full shading returns after 240 ms without a camera change.
+
 Select the ladybug (**Debug Statistics**, ⇧⌘D) in the toolbar to show or hide the readout, including in TestFlight. It starts off. The readout doesn't intercept gestures or send telemetry.
 
-- **FPS** is the renderer’s rolling frame rate. **App memory** is the current process footprint, not GPU allocation or peak memory. **Triangles** counts active scene geometry, not just triangles in the camera frustum. Live samples refresh at most twice per second.
+- **FPS** is the renderer’s rolling frame rate. **GPU (ms)** is the latest available completed GPU submission time, not total frame latency. **App memory** is the current process footprint, not GPU allocation or peak memory. **Triangles** counts active scene geometry, not just triangles in the camera frustum. Live samples refresh at most twice per second.
 - **Terrain ready** and **Model ready** are elapsed times from starting the open operation until the corresponding scene content is attached, not display presentation times. They include file access during loading, but not time in the file picker. The total excludes deferred interiors. You can turn the overlay on after loading to see the times.
 
 ## Camera checks
@@ -30,3 +32,29 @@ swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/Orbit
 Use the [Mac review command](docs/export.md#matched-lighting-reviews) with `--render-orbit` instead of `--render-model` for a fixed drag, pan and zoom. Use `--render-stages` with a fresh output like `turn.png` to save `turn.first.png` after moving the first stage, check that subsequent arrivals preserve that pose, and save the final frame. Use a separate `--render-model` run for timings because rendering the intermediate image adds delay. These check rendering, not live input.
 
 On iPad, pinch over a window corner, slide both fingers together, lift one and continue turning. Check for jumps at contact changes and zoom limits. Rotate the device and resize the window, then reset. Compare with the authored opening and check that opening a second model starts fresh.
+
+## Profiling the renderer
+
+Use an optimized **Mac** build with the review entry point explicitly enabled. This does not add a profiling mode to TestFlight. Set `MODEL` to a local document path. Keep private models and captures outside source control.
+
+```sh
+work=$(mktemp -d)
+XCODE_XCCONFIG_FILE="$PWD/ci_scripts/Mac.xcconfig" xcodebuild \
+  -project Maquette.xcodeproj -scheme Maquette -configuration Release \
+  -destination 'generic/platform=macOS' -derivedDataPath "$work" \
+  -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO \
+  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) MAQUETTE_PROFILE' build
+products="$work/Build/Products/Release"
+app="$products/Pocket Maquette.app/Contents/MacOS/Pocket Maquette"
+for mode in full motion spin; do
+  /usr/bin/time -l "$app" --profile-model "$MODEL" "$mode"
+done
+swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors \
+  -I "$products" "$products/SwiftGLTF.o" Maquette/StaticMeshes.swift \
+  Tools/test-static-meshes.swift -o "$work/check-meshes"
+"$work/check-meshes"
+```
+
+Compare `full` and `motion` for matched wide and close orbits, then `spin` for repeated full turns at two tilts. The harness uses a single offscreen renderer at 2560 × 1440, discards the first four frames of each phase for timing and checks lighting restoration. Each frame waits for GPU completion. Wall time includes that wait; neither it nor GPU time alone is live FPS. Compare app footprint, Metal allocations (not additive to footprint) and the process peak from `time`. Repeat on hardware for gesture responsiveness, peak load and memory pressure.
+
+On SceneSprockets updates, recheck whether its glTF → scene → PBR path still packs all vertices per submesh, and whether transparent ordering still creates new cached models before a second PBR depth sort. Compare a full-quality `--render-orbit` capture and repeated rotations before retiring the workarounds.

@@ -1,10 +1,12 @@
+import Foundation
 import GeometryLite3D
 import Metal
 import MetalSprocketsGLTF
-import Observation
 import MetalSprocketsLighting
+import Observation
 import SceneSprockets
 import SceneSprocketsPBR
+import SwiftMesh
 import simd
 
 @Observable final class BuildingScene {
@@ -15,10 +17,10 @@ import simd
     private(set) var initialCamera: OrbitCamera
     var framing: OrbitCamera
     let shadows = Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
-    let renderer: PBRMaterialRenderer
+    let renderer: StablePBRRenderer
 
     init(_ opening: Building.Opening, environment: LightingEnvironment) throws {
-        renderer = PBRMaterialRenderer(environment: environment, environmentIntensity: 0.62)
+        renderer = StablePBRRenderer(PBRMaterialRenderer(environment: environment, environmentIntensity: 0.62))
         let pose = try opening.transform()
         let root = SceneGraph.Node(label: "Building")
         root.addChild(house)
@@ -34,13 +36,58 @@ import simd
                              transform: .init(position: [-6, 7, 2], lookingAt: .zero)))
         graph = SceneGraph(root: root)
         graph.environment.background = .color([0.80, 0.79, 0.74, 1])
-        graph.environment.ambientOcclusion = .init(radius: 0.65, intensity: 1.15, sampleCount: 20)
-        graph.environment.contactShadows = .init(length: 0.45, thickness: 0.10, strength: 0.7)
         graph.environment.toneMapping = .pbrNeutral
+        setMotionQuality(false)
+    }
+
+    // Keep the same renderer, geometry, MSAA targets and shadow map while
+    // interacting. Skip the extra depth pass and use a smaller sunlight filter.
+    private func setMotionQuality(_ moving: Bool) {
+        shadows.softness = moving ? 1 : 3
+        graph.environment.ambientOcclusion = moving ? nil : .init(radius: 0.65, intensity: 1.15, sampleCount: 20)
+        graph.environment.contactShadows = moving ? nil : .init(length: 0.45, thickness: 0.10, strength: 0.7)
+    }
+
+    @ObservationIgnored private var restoreLighting: Task<Void, Never>?
+
+    func cameraMoved() {
+        if restoreLighting == nil { setMotionQuality(true) }
+        restoreLighting?.cancel()
+        restoreLighting = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(240)) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            setMotionQuality(false)
+            restoreLighting = nil
+        }
+    }
+
+    // SceneSprockets builds one PBR vertex array per rendering order. Limit
+    // temporary packing storage while keeping each stage in traversal order.
+    // Transparent surfaces stay at zero, after all opaque geometry.
+    // A million 80-byte PBR vertices per batch keeps the temporary arrays
+    // near 80 MB each without creating a batch for every draw. Never split a mesh.
+    private static let vertexBudget = 1_000_000
+    private var opaqueOrder = Int.min / 2
+    private var batchVertices = 0
+
+    private func boundPackingScratch(in root: SceneGraph.Node) {
+        var pending = [root]
+        while let node = pending.popLast() {
+            pending.append(contentsOf: node.children.reversed())
+            guard case let .mesh(mesh, materials, _, _) = node.content,
+                  !materials.contains(where: { $0.isTransparent }) else { continue }
+            if batchVertices + mesh.vertexCount > Self.vertexBudget {
+                opaqueOrder += 1
+                batchVertices = 0
+            }
+            node.renderingOrder = opaqueOrder
+            batchVertices += mesh.vertexCount
+        }
     }
 
     func attach(_ asset: GLTFAsset, ground: Bool) throws {
         let node = try ModelFile.load(asset).node
+        boundPackingScratch(in: node)
         (ground ? graph.root : house).addChild(node)
         if let bounds = (ground ? node : house).subtreeBounds {
             let center = (bounds.min + bounds.max) / 2

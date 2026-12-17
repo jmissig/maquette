@@ -19,8 +19,10 @@ struct ModelSurface: View {
                     .sceneShadows(scene.shadows)
                     .sceneAntialiasing(sampleCount: scene.sampleCount)
                     .onSceneFrameTimingChange(id: showDebug) { timing in
-                        if showDebug { meter.sample(fps: timing.currentFPS, graph: scene.graph) }
+                        if showDebug { meter.sample(fps: timing.currentFPS, gpuTime: timing.gpuTime, graph: scene.graph) }
                     }
+                    .onChange(of: scene.framing.matrix) { scene.cameraMoved() }
+                    .onChange(of: scene.framing.zoom) { scene.cameraMoved() }
                     .overlay { CameraInput(camera: $scene.framing) }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Architectural model")
