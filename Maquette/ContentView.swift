@@ -16,25 +16,23 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            ContentUnavailableView {
-                Label("Pocket Maquette", systemImage: "house.lodge.fill")
-            } description: {
-                Text(pickerError ?? String(localized: "Choose a .maquette model to explore."))
-            } actions: {
-                openButton.buttonStyle(.borderedProminent)
+            #if os(iOS)
+            // Keep the canvas at the root: both edge and full-width back swipes
+            // otherwise compete with the model's horizontal gestures.
+            if let session {
+                document(session)
+            } else {
+                documents
             }
-            .navigationTitle("Documents")
-            .navigationDestination(isPresented: Binding(
-                get: { session != nil },
-                set: { presented in
-                    if !presented {
-                        close()
-                        choosing = true
-                    }
+            #else
+            documents
+                .navigationDestination(isPresented: Binding(
+                    get: { session != nil },
+                    set: { if !$0 { returnToDocuments() } }
+                )) {
+                    if let session { document(session) }
                 }
-            )) {
-                if let session { document(session) }
-            }
+            #endif
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.maquette]) { result in
             switch result {
@@ -46,6 +44,22 @@ struct ContentView: View {
         }
         .onOpenURL { open($0) }
         .task(id: session?.id) { [session] in await session?.load() }
+    }
+
+    private var documents: some View {
+        ContentUnavailableView {
+            Label("Pocket Maquette", systemImage: "house.lodge.fill")
+        } description: {
+            Text(pickerError ?? String(localized: "Choose a .maquette model to explore."))
+        } actions: {
+            openButton.buttonStyle(.borderedProminent)
+        }
+        .navigationTitle("Documents")
+    }
+
+    private func returnToDocuments() {
+        close()
+        choosing = true
     }
 
     private func document(_ session: ModelSession) -> some View {
@@ -73,6 +87,11 @@ struct ContentView: View {
         .toolbarRole(.editor)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button("Back to Documents", systemImage: "chevron.backward", action: returnToDocuments)
+                    .labelStyle(.iconOnly)
+                    .keyboardShortcut("[", modifiers: .command)
+            }
             ToolbarItem(placement: .topBarLeading) {
                 if sizeClass == .compact {
                     Menu(name, systemImage: "doc") {

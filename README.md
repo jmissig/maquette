@@ -20,8 +20,8 @@ A [solar table and seasonal tags](docs/export.md#sun-and-seasons) make the compa
 
 ## Camera controls
 
-- **iPad and iPhone:** drag one finger to pan in Iso or 2D, or to orbit in Perspective and Gyro. Slide two fingers to pan and pinch to zoom. In Iso, twist two fingers to rotate the picture around the point between them without changing which faces you see. Combine all three gestures freely.
-- **Mac:** drag to pan in Iso and 2D or orbit in Perspective. Twist the trackpad in Iso to rotate the picture. Scroll with two fingers or Shift-drag to pan. Pinch, use a mouse wheel or Option-scroll to zoom at the pointer.
+- **iPad and iPhone:** drag one finger to pan in Iso or 2D, or to orbit in Perspective and Gyro. Slide two fingers to pan and pinch to zoom. In Iso, twist two fingers to turn the model around its vertical axis. The viewing angle stays 30° above level and walls stay upright. Combine all three gestures freely.
+- **Mac:** drag to pan in Iso and 2D or orbit in Perspective. Use a trackpad rotation gesture in Iso to turn the model. Scroll with two fingers or Shift-drag to pan. Pinch, use a mouse wheel or Option-scroll to zoom at the pointer.
 - **Toolbar:** Camera Controls offers Zoom In (⌘=), Zoom Out (⌘−), stepwise turns and movement. The zoom commands work around the center. Reset Framing (⌘0) restores the initial Iso angle and position.
 
 ## Loading and performance
@@ -47,7 +47,7 @@ swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/Orbit
 
 Use the [Mac review command](docs/export.md#matched-lighting-reviews) with `--render-orbit` instead of `--render-model` for a fixed orbit, pan and zoom. These reference renders retain the authored camera for export comparisons; use `--render-views` to check the interactive Iso angle. Use `--render-stages` with a fresh output like `turn.png` to save `turn.first.png` after moving the first stage, check that subsequent arrivals preserve that pose, and save the final frame. Use a separate `--render-model` run for timings because rendering the intermediate image adds delay. These check rendering, not live input.
 
-On iPad in Iso, pinch and twist over a window corner, slide both fingers together, lift one and continue panning. Check for jumps at contact changes and zoom limits. Rotate the device and resize the window, then reset. Compare with the initial Iso view and check that opening a second model starts fresh.
+On iPad in Iso, swipe right from both the center and left edge. Both gestures should pan, never close the model. Use Back to return to the file picker. Reopen the model, pinch and twist over a window corner, slide both fingers together, lift one and continue panning. Check for jumps at contact changes and zoom limits. Rotate the device and resize the window, then reset. Compare with the initial Iso view and check that opening a second model starts fresh.
 
 ## Profiling the renderer
 

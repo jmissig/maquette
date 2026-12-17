@@ -34,28 +34,39 @@ struct CameraChecks {
             precondition(model.matrix.columns.2 == back && model.zoom == 1)
             model.orbit(yawBy: 1, tiltBy: 1)
             precondition(model.matrix.columns.2 == back)
-            // Two off-center contacts, moved, doubled in span and turned clockwise 90°.
-            func world(_ x: Float, _ y: Float) -> SIMD3<Float> {
-                let scale = 2 * model.halfHeight(in: size) / Float(size.height)
-                let at = model.matrix * SIMD4((x - Float(size.width / 2)) * scale,
-                                              (Float(size.height / 2) - y) * scale, -40, 1)
-                return [at.x, at.y, at.z]
-            }
-            let a = world(80, 140), b = world(180, 140)
+            // Move and double the span while twisting clockwise through 90°.
+            // The midpoint stays on the same horizontal-plane point, not both
+            // endpoints: the model changes aspect as different faces come into view.
+            let scale = 2 * model.halfHeight(in: size) / Float(size.height)
+            let x = (130 - Float(size.width / 2)) * scale
+            let y = (Float(size.height / 2) - 140) * scale
+            let ray = model.matrix * SIMD4(x, y, 0, 1)
+            let at = ray - back * ((ray.y - center.y) / back.y)
+            let anchor = SIMD3(at.x, at.y, at.z)
             model.twoFingers(from: .init(x: 80, y: 140), .init(x: 180, y: 140),
                              to: .init(x: 156, y: 80), .init(x: 156, y: 280), in: size)
-            precondition(model.zoom == 2 && model.matrix.columns.2 == back)
-            precondition(simd_distance(project(a, model, size), [156,80]) < 0.002)
-            precondition(simd_distance(project(b, model, size), [156,280]) < 0.002)
+            let turned = model.matrix
+            precondition(model.zoom == 2 && abs(turned.columns.0.y) < 0.00001)
+            precondition(simd_distance(turned.columns.2, [back.z, back.y, -back.x, 0]) < 0.00001)
+            precondition(simd_distance(project(anchor, model, size), [156,180]) < 0.002)
+            let top = project(anchor + [0, 2, 0], model, size)
+            precondition(abs(top.x - 156) < 0.002 && top.y < 180)
             model.drag(.init(width: 15, height: 20), in: size)
-            precondition(simd_distance(project(a, model, size), [171,100]) < 0.002)
-            let rolled = model.matrix
-            model.refinePivot(center: center + [0, 0, 3])
-            precondition(model.matrix == rolled)
+            precondition(simd_distance(project(anchor, model, size), [171,200]) < 0.002)
+            let panned = model.matrix
+            model.refinePivot(center: center + [0, 3, 3])
+            precondition(simd_almost_equal_elements(model.matrix, panned, 0.0001))
             model.mode = .perspective
             model.drag(.init(width: 30, height: 50), in: size)
             model.mode = .iso
-            precondition(model.matrix == rolled)
+            precondition(simd_almost_equal_elements(model.matrix, panned, 0.0001))
+            var spin = initial
+            for _ in 0..<4 {
+                spin.turnModel(clockwise: .pi / 2)
+                precondition(simd_distance(project(center, spin, size),
+                                           project(center, initial, size)) < 0.002)
+            }
+            precondition(simd_almost_equal_elements(spin.matrix, iso, 0.0001))
         }
         precondition(initial.halfHeight(in: wide) == 10 && initial.halfHeight(in: tall) == 40)
         var world = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center, hasSurround: true)
@@ -139,6 +150,6 @@ struct CameraChecks {
             let turned = camera.viewMatrix(in: size, look: look)
             precondition(turned.columns.3 == pose.columns.3 && turned.columns.2 != pose.columns.2)
         }
-        print("Camera checks passed: 2:1 Iso, pan, screen twist, handoff, elevations, perspective, motion, framing, pivot, drag, pinch + pan, limits and full turn")
+        print("Camera checks passed: 2:1 Iso, pan, upright turntable, handoff, elevations, perspective, motion, framing, pivot, drag, pinch + pan, limits and full turn")
     }
 }

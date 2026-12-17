@@ -38,7 +38,8 @@ nonisolated struct OrbitCamera {
     private let elevation: Float
     private let pitchAxis: SIMD3<Float>
     private let isoOpening: simd_float4x4
-    private var roll: Float = 0
+    private var isoHeading: Float = 0
+    private var isoDepth: Float
     private var yaw: Float = 0
     private var tilt: Float = 0
     private var offset = SIMD3<Float>.zero
@@ -65,6 +66,7 @@ nonisolated struct OrbitCamera {
         let isoBack = horizontal * (sqrt(3) / 2) + up * 0.5
         let isoRight = simd_cross(up, horizontal)
         let eye = opening.columns.3.xyz + (isoBack - back) * distance
+        isoDepth = (eye.y - buildingCenter.y) / isoBack.y
         isoOpening = .init(SIMD4(isoRight, 0), SIMD4(simd_cross(isoBack, isoRight), 0),
                            SIMD4(isoBack, 0), SIMD4(eye, 1))
         elevation = asin(min(1, max(-1, back.y)))
@@ -76,14 +78,17 @@ nonisolated struct OrbitCamera {
     /// rotation made while it loaded so the current eye and framing do not move.
     mutating func refinePivot(center: SIMD3<Float>) {
         let depth = max(0, simd_dot(opening.columns.3.xyz - center, opening.columns.2.xyz))
-        // Iso already has a fixed eye and only rolls about its viewing ray.
-        if mode != .iso {
+        let newIsoDepth = (isoOpening.columns.3.y - center.y) / isoOpening.columns.2.y
+        if mode == .iso {
+            offset += (matrix.columns.2.xyz - isoOpening.columns.2.xyz) * (isoDepth - newIsoDepth)
+        } else {
             offset += (matrix.columns.2.xyz - opening.columns.2.xyz) * (distance - depth)
         }
+        isoDepth = newIsoDepth
         distance = depth
     }
 
-    var isAtOpening: Bool { mode == .iso && roll == 0 && offset == .zero && zoom == 1 }
+    var isAtOpening: Bool { mode == .iso && isoHeading == 0 && offset == .zero && zoom == 1 }
 
     var matrix: simd_float4x4 {
         if case let .elevation(face) = mode {
@@ -93,20 +98,18 @@ nonisolated struct OrbitCamera {
                          SIMD4(basis.columns.2, 0), SIMD4(eye, 1))
         }
         if mode == .iso {
-            var pose = isoOpening
-            pose.columns.3 += SIMD4(offset, 0)
-            if roll == 0 { return pose }
-            let c = cos(roll), s = sin(roll)
-            pose.columns.0 = isoOpening.columns.0 * c + isoOpening.columns.1 * s
-            pose.columns.1 = isoOpening.columns.1 * c - isoOpening.columns.0 * s
-            return pose
+            return rotated(isoOpening, heading: isoHeading, pitch: 0, depth: isoDepth)
         }
-        if yaw == 0 && tilt == 0 && offset == .zero { return opening }
-        let turn = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: -tilt, axis: pitchAxis)
-        let back = turn.act(opening.columns.2.xyz)
-        let eye = opening.columns.3.xyz + offset + (back - opening.columns.2.xyz) * distance
-        return simd_float4x4(SIMD4(turn.act(opening.columns.0.xyz), 0),
-                             SIMD4(turn.act(opening.columns.1.xyz), 0),
+        return rotated(opening, heading: yaw, pitch: tilt, depth: distance)
+    }
+
+    private func rotated(_ base: simd_float4x4, heading: Float, pitch: Float, depth: Float) -> simd_float4x4 {
+        if heading == 0 && pitch == 0 && offset == .zero { return base }
+        let turn = simd_quatf(angle: heading, axis: [0, 1, 0]) * simd_quatf(angle: -pitch, axis: pitchAxis)
+        let back = turn.act(base.columns.2.xyz)
+        let eye = base.columns.3.xyz + offset + (back - base.columns.2.xyz) * depth
+        return simd_float4x4(SIMD4(turn.act(base.columns.0.xyz), 0),
+                             SIMD4(turn.act(base.columns.1.xyz), 0),
                              SIMD4(back, 0), SIMD4(eye, 1))
     }
 
@@ -133,9 +136,10 @@ nonisolated struct OrbitCamera {
         max(height, width * Float(size.height / size.width)) / (2 * zoom)
     }
 
-    mutating func rotateScreen(clockwise radians: Float) {
+    mutating func turnModel(clockwise radians: Float) {
         guard mode == .iso, radians.isFinite else { return }
-        roll = (roll + radians).remainder(dividingBy: 2 * .pi)
+        // Positive camera yaw turns the model clockwise as seen from above (glTF +Y up).
+        isoHeading = (isoHeading + radians).remainder(dividingBy: 2 * .pi)
     }
 
     mutating func orbit(yawBy heading: Float, tiltBy pitch: Float) {
@@ -173,12 +177,17 @@ nonisolated struct OrbitCamera {
         func displacement(_ point: CGPoint, _ camera: OrbitCamera) -> SIMD3<Float> {
             let scale = 2 * camera.halfHeight(in: size) / Float(size.height)
             let basis = camera.matrix
-            return basis.columns.0.xyz * (Float(point.x - size.width / 2) * scale)
-                 + basis.columns.1.xyz * (Float(size.height / 2 - point.y) * scale)
+            let delta = basis.columns.0.xyz * (Float(point.x - size.width / 2) * scale)
+                      + basis.columns.1.xyz * (Float(size.height / 2 - point.y) * scale)
+            guard camera.mode == .iso else { return delta }
+            // Intersect the touch ray with the horizontal plane through the pivot.
+            // Panning must not raise the pivot or a subsequent twist will drift.
+            let back = basis.columns.2.xyz
+            return delta - back * (delta.y / back.y)
         }
         let anchor = displacement(start, self)
         zoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, zoom * Float(factor)))
-        rotateScreen(clockwise: clockwise)
+        turnModel(clockwise: clockwise)
         offset += anchor - displacement(end, self)
     }
 

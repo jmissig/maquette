@@ -140,7 +140,7 @@ enum ReviewFrame {
         // Catch drawable reconfiguration while shadows and AO are suspended.
         var motionStart: Int?
         for _ in 0..<100 {
-            scene.framing.rotateScreen(clockwise: 0.01)
+            scene.framing.turnModel(clockwise: 0.01)
             try await Task.sleep(for: .milliseconds(40))
             guard scene.moving else { continue }
             try checkDrawable()
@@ -229,7 +229,7 @@ enum ReviewFrame {
         let pending = try await start(next)
         session.selectFloor(lower)
         precondition(session.floorRequest == next)
-        scene.framing.rotateScreen(clockwise: 0.2)
+        scene.framing.turnModel(clockwise: 0.2)
         let camera = scene.framing.matrix
         let imports = session.importCount
         session.holdInteriorForTest = false

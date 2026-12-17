@@ -78,9 +78,9 @@ struct ModelSurface: View {
                                     zoomOut
                                 }
                                 if scene.framing.mode == .iso {
-                                    Section("Rotate View") {
-                                        Button("Counterclockwise") { scene.framing.rotateScreen(clockwise: -.pi / 12) }
-                                        Button("Clockwise") { scene.framing.rotateScreen(clockwise: .pi / 12) }
+                                    Section("Turn Model") {
+                                        Button("Counterclockwise") { scene.framing.turnModel(clockwise: -.pi / 12) }
+                                        Button("Clockwise") { scene.framing.turnModel(clockwise: .pi / 12) }
                                     }
                                 } else if scene.framing.mode.hasDepth {
                                     Section("Orbit") {
