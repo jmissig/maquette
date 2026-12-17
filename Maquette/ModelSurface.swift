@@ -95,13 +95,13 @@ struct ModelSurface: View {
 
     private var zoomOut: some View {
         Button("Zoom Out", systemImage: "minus.magnifyingglass") { scene.framing.magnify(1 / 1.5) }
-            .disabled(scene.framing.zoom <= OrbitCamera.zoomRange.lowerBound)
+            .disabled(scene.framing.zoom <= scene.framing.zoomRange.lowerBound)
             .keyboardShortcut("-")
     }
 
     private var zoomIn: some View {
         Button("Zoom In", systemImage: "plus.magnifyingglass") { scene.framing.magnify(1.5) }
-            .disabled(scene.framing.zoom >= OrbitCamera.zoomRange.upperBound)
+            .disabled(scene.framing.zoom >= scene.framing.zoomRange.upperBound)
             .keyboardShortcut("=")
     }
 

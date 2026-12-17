@@ -15,7 +15,8 @@ import simd
     let camera: SceneGraph.Node
     private let house = SceneGraph.Node(label: "House")
     private(set) var initialCamera: OrbitCamera
-    private var terrain: SceneGraph.Node?
+    private let site = SceneGraph.Node(label: "Site")
+    private var rim: SceneGraph.Node?
     var framing: OrbitCamera {
         didSet {
             if oldValue.mode.flat != framing.mode.flat { updateTerrain() }
@@ -25,7 +26,7 @@ import simd
     // The display base and uphill grade can completely obscure an elevation
     // or a below-grade room. Leave them out of architectural drawings.
     private func updateTerrain() {
-        terrain?.isVisible = !framing.mode.flat && selectedFloor?.cutY == nil
+        site.isVisible = !framing.mode.flat && selectedFloor?.cutY == nil
     }
     let shadows = Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
     let renderer: StablePBRRenderer
@@ -41,15 +42,16 @@ import simd
         updateTerrain()
     }
 
-    init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor]) throws {
+    init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor], hasSurround: Bool) throws {
         self.floors = floors
         selectedFloor = floors.first
         renderer = StablePBRRenderer(PBRMaterialRenderer(environment: environment, environmentIntensity: 0.62))
         let pose = try opening.transform()
         let root = SceneGraph.Node(label: "Building")
         root.addChild(house)
+        root.addChild(site)
         let initial = OrbitCamera(opening: pose, width: opening.width, height: opening.height,
-                                  buildingCenter: .zero, frontYaw: opening.frontYaw ?? 0)
+                                  buildingCenter: .zero, frontYaw: opening.frontYaw ?? 0, hasSurround: hasSurround)
         initialCamera = initial
         framing = initial
         camera = .camera(.orthographic(halfHeight: opening.height / 2),
@@ -109,15 +111,22 @@ import simd
         }
     }
 
-    func attach(_ asset: GLTFAsset, ground: Bool) throws {
+    func attach(_ asset: GLTFAsset, stage: String) throws {
         let node = try ModelFile.load(asset).node
         boundPackingScratch(in: node)
-        (ground ? graph.root : house).addChild(node)
-        if ground {
-            terrain = node
+        let building = stage == "exterior" || stage == "shared"
+        if building {
+            house.addChild(node)
+        } else {
+            site.addChild(node)
+            if stage == "rim" { rim = node }
+            // Keep the fallback edge if the surrounding landscape failed to load.
+            if stage == "surround" { rim?.isVisible = false }
             updateTerrain()
         }
-        if let bounds = (ground ? node : house).subtreeBounds {
+        // Distant context must not change the depth of the orbit pivot.
+        guard building || stage == "ground" else { return }
+        if let bounds = (building ? house : node).subtreeBounds {
             let center = (bounds.min + bounds.max) / 2
             initialCamera.refinePivot(center: center)
             framing.refinePivot(center: center)

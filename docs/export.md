@@ -1,6 +1,6 @@
 # Export a building for Pocket Maquette
 
-The app opens the exterior and shared stages plus optional ground in the authored orthographic frame. The viewer attaches ground first, then exterior and shared, skipping missing stages and deferring interior. It checks each payload against the original manifest before attachment. No sky, seasonal layers or publishing step is implied. Use the same registered authoring assembly for both native and web. Keep property-specific corrections with the model; keep export code, validation and this contract together here.
+The app opens the exterior and shared stages plus optional ground in the authored orthographic frame. The viewer attaches ground, rim, exterior, shared, neighborhood, surround and plants in that order, skipping missing stages and deferring interior. It checks each payload against the original manifest before attachment. No sky, seasonal layers or publishing step is implied. Use the same registered authoring assembly for both native and web. Keep property-specific corrections with the model; keep export code, validation and this contract together here.
 
 ## One geometry path, two consumers
 
@@ -133,6 +133,47 @@ Review any geometry repairs reported on working copies. Compare both deck footpr
 stairs, road joins and driveway contact in the exported geometry, then inspect matched
 close and wide frames. Keep local corrections and selection lists with private staging
 artifacts; do not alter linked libraries or promote a comparison automatically.
+
+## Assembled site comparisons
+
+Use `Tools/assemble_site.py` to add an already registered schema-5 site to a native
+building, **not** to turn a derived comparison into an authoring master. Finish the
+building and local terrain first. Confirm the same metre frame, proposed grade and
+architectural revision using control points. Check ownership of the approach: a web
+building stage can contain a driveway that the native model assigns to the site.
+
+```sh
+python3 Tools/assemble_site.py "$BASE" "$SCENE_JSON" "$work/Site.maquette" \
+  --retain-ground "Approach" --rim "Section body" "Embedded stones"
+python3 Tools/check.py "$work/Site.maquette"
+swift run --package-path Tools/SceneCheck SceneCheck "$work/Site.maquette"/*.glb
+python3 -m unittest discover -s Tools -p 'test_*.py'
+```
+
+Use exact private mesh names or omit the optional selections. The tool copies the
+native building stages, camera and floor list; it **replaces** ground, except for
+the requested retained meshes. It packs only active, flat, static, full-grade
+exterior site geometry. No publication, website dependency or runtime fetch.
+It verifies local content hashes, embeds referenced textures per stage, preserves
+repeated mesh references, drops unused mesh definitions and authoring extras, and
+rejects unsupported encodings. A legacy −1 binding is mapped to UV0 only when
+every primitive using that material has exactly that one UV set.
+
+- `ground` owns the local surface. Optional `rim` depends on it: use a separate
+  edge only, not a second grade. The rim stays visible until `surround` attaches
+  successfully. A cut and an elevation hide **all** site stages.
+- `neighborhood` owns other buildings and connecting roads. `surround` owns the outer
+  terrain; it enables the extended zoom and depth range. `plants` owns vegetation.
+  None refits the house camera. These optional ids require the site-aware reader;
+  v0.2 rejects them. Building-only and disk-only documents remain valid.
+- Check driveway/road contact, both deck footprints and temporary edge fit. Inspect
+  baked shadows on early frames. Prototype count, placed mesh nodes, active triangles
+  and submitted GPU geometry are distinct measurements. Shared GLB geometry does
+  not guarantee the PBR renderer packs it once.
+- Capture `--render-site` in the Mac review executable for a 0.36× frame and
+  `--render-stages` to check that a moved camera stays put during attachment.
+  Compare the same base document and environment under `--profile-model` before
+  choosing a lower-detail variant. Record source revision and hashes privately.
 
 ## Draft manifest v1
 

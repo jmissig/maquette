@@ -32,8 +32,11 @@ import Observation
         try Task.checkCancellation()
         for stage in manifest.openingStages {
             switch stage.id {
-            case "ground": status = "Loading terrain…"
+            case "ground", "rim": status = "Loading terrain…"
             case "exterior": status = "Loading exterior…"
+            case "neighborhood": status = "Loading neighborhood…"
+            case "surround": status = "Loading surrounding terrain…"
+            case "plants": status = "Loading vegetation…"
             default: status = "Loading building details…"
             }
             let asset = try await BuildingLoader.asset(stage, at: url)
@@ -44,9 +47,10 @@ import Observation
             } else {
                 let environment = try await daylight.value
                 try Task.checkCancellation()
-                model = try BuildingScene(manifest.opening, environment: environment, floors: manifest.floors ?? [])
+                model = try BuildingScene(manifest.opening, environment: environment, floors: manifest.floors ?? [],
+                                          hasSurround: manifest.stages.contains { $0.id == "surround" })
             }
-            try autoreleasepool { try model.attach(asset, ground: stage.id == "ground") }
+            try autoreleasepool { try model.attach(asset, stage: stage.id) }
             if stage.id == "ground" { groundTime = .now - start }
             if scene == nil { scene = model }
             try afterStage?(stage, model)

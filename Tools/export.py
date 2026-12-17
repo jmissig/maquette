@@ -109,6 +109,8 @@ def main(destination, camera=None, collections=None, ground=None, floors=None, f
     if building_from:
         source = Path(building_from)
         manifest = checks['check'](source)
+        if any(s['id'] in ('rim', 'neighborhood', 'surround', 'plants') for s in manifest['stages']):
+            raise ValueError('Replace ground before assembling dependent site stages')
         if not rules['matching_frame'](manifest['opening'], opening):
             raise ValueError('Different registered camera frame: verify the two sources')
     else:

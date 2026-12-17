@@ -38,6 +38,19 @@ struct ReaderChecks {
         exterior["file"] = "exterior.glb"
         let reordered = try read(stages: [interior, stage, exterior, ground])
         precondition(reordered.openingStages.map(\.id) == ["ground", "exterior", "shared"])
+        func context(_ id: String) -> [String: Any] {
+            var entry = stage
+            entry["id"] = id
+            entry["file"] = id + ".glb"
+            return entry
+        }
+        let world = try read(stages: [context("plants"), interior, context("surround"), stage,
+                                      context("neighborhood"), exterior, context("rim"), ground])
+        precondition(world.openingStages.map(\.id) == [
+            "ground", "rim", "exterior", "shared", "neighborhood", "surround", "plants"
+        ])
+        reject("rim without ground", try read(stages: [context("rim"), stage]))
+        reject("unknown context", try read(stages: [stage, context("unknown")]))
         let noSite = try read(stages: [interior, stage])
         precondition(noSite.openingStages.map(\.id) == ["shared"])
         reject("standalone terrain", try read(stages: [ground]))

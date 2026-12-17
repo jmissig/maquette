@@ -4,7 +4,11 @@ import simd
 
 extension OrbitCamera {
     func projection(in size: CGSize) -> SceneSprockets.Camera {
-        mode.hasDepth ? .perspective() : .orthographic(halfHeight: halfHeight(in: size))
+        if hasSurround && !mode.flat {
+            return mode.hasDepth ? .perspective(zClip: 0.05...5_000)
+                : .orthographic(halfHeight: halfHeight(in: size), zClip: 0.01...5_000)
+        }
+        return mode.hasDepth ? .perspective() : .orthographic(halfHeight: halfHeight(in: size))
     }
 }
 

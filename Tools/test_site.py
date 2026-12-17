@@ -1,0 +1,67 @@
+import hashlib
+import tempfile
+import unittest
+from pathlib import Path
+
+from assemble_site import active, pack, resource, unpack
+
+
+class SiteTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.folder = Path(self.temp.name)
+        self.image = b'embedded test bytes'
+        self.uri = 'tex-' + hashlib.sha256(self.image).hexdigest() + '.png'
+        (self.folder / self.uri).write_bytes(self.image)
+        self.doc = dict(
+            scenes=[dict(nodes=[0, 1, 2, 3])],
+            nodes=[dict(name='oak', mesh=0, extras=dict(gradeVisibility='both')),
+                   dict(name='copy', mesh=0, translation=[1, 2, 3], extras=dict(gradeVisibility='full')),
+                   dict(name='alternate', mesh=1, extras=dict(gradeVisibility='shallow')),
+                   dict(name='room', mesh=1, extras=dict(skin68='rooms')),
+                   dict(name='inactive', mesh=1)],
+            meshes=[dict(primitives=[dict(attributes=dict(POSITION=0, TEXCOORD_0=1), material=0)]), {}],
+            materials=[dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=0, texCoord=-1)))],
+            textures=[dict(source=0)], images=[dict(mimeType='image/png', uri=self.uri)],
+            accessors=[dict(bufferView=0), dict(bufferView=0)],
+            bufferViews=[dict(buffer=0, byteLength=4)])
+
+    def test_selection_and_references(self):
+        nodes = active(self.doc)
+        self.assertEqual([n['name'] for n in nodes], ['oak', 'copy'])
+        doc, data = unpack(pack(self.doc, b'abcd', nodes, self.folder))
+        self.assertEqual([n['mesh'] for n in doc['nodes']], [0, 0])
+        self.assertEqual(doc['nodes'][1]['translation'], [1, 2, 3])
+        self.assertEqual(len(doc['meshes']), 1)
+        self.assertNotIn('extras', doc['nodes'][0])
+        self.assertNotIn('uri', doc['images'][0])
+        self.assertEqual(doc['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['texCoord'], 0)
+        view = doc['bufferViews'][doc['images'][0]['bufferView']]
+        start = view['byteOffset']
+        self.assertEqual(bytes(data[start:start+view['byteLength']]), self.image)
+        with self.assertRaises(ValueError):
+            active(self.doc, ['inactive'])
+
+    def test_local_geometry_has_its_own_indices(self):
+        extra = dict(meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])],
+                     accessors=[dict(bufferView=0)], bufferViews=[dict(buffer=0, byteLength=4)])
+        doc, data = unpack(pack(self.doc, b'abcd', active(self.doc), self.folder,
+                                (extra, b'efgh', [dict(mesh=0)])))
+        self.assertEqual([n['mesh'] for n in doc['nodes']], [0, 0, 1])
+        i = doc['meshes'][1]['primitives'][0]['attributes']['POSITION']
+        view = doc['bufferViews'][doc['accessors'][i]['bufferView']]
+        self.assertEqual(bytes(data[view['byteOffset']:][:4]), b'efgh')
+
+    def test_fail_closed(self):
+        with self.assertRaises(ValueError):
+            resource(self.folder, '../' + self.uri, 'tex', ('.png',))
+        with self.assertRaisesRegex(ValueError, 'ambiguous'):
+            self.doc['meshes'][0]['primitives'][0]['attributes']['TEXCOORD_1'] = 1
+            pack(self.doc, b'abcd', active(self.doc), self.folder)
+        (self.folder / self.uri).write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+            pack(self.doc, b'abcd', active(self.doc), self.folder)
+        self.doc['nodes'][0]['children'] = [2]
+        with self.assertRaisesRegex(ValueError, 'flat static'):
+            active(self.doc)

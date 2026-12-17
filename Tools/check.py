@@ -43,7 +43,8 @@ def check(folder):
         require(re.fullmatch('[a-z][a-z0-9-]*', key) and key not in ids, 'invalid or duplicate ID')
         ids.add(key)
         require(stage['file'] == key + '.glb', 'invalid stage filename')
-    require(ids <= {'ground', 'exterior', 'shared', 'interior'} and ids & {'exterior', 'shared'},
+    require('rim' not in ids or 'ground' in ids, 'rim requires ground')
+    require(ids <= {'ground', 'rim', 'exterior', 'shared', 'neighborhood', 'surround', 'plants', 'interior'} and ids & {'exterior', 'shared'},
             'expected supported stages and opening geometry')
     for stage in data['stages']:
         key = stage['id']

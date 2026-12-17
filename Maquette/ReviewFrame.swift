@@ -14,7 +14,7 @@ enum ReviewFrame {
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 let session = ModelSession(URL(fileURLWithPath: args[2]))
@@ -43,6 +43,7 @@ enum ReviewFrame {
                     try await profile(scene, mode: args[3])
                     exit(0)
                 }
+                if args[1] == "--render-site" { scene.framing.magnify(0.36) }
                 if args[1] == "--render-orbit" { move(&scene.framing) }
                 try render(scene, to: output)
                 exit(0)
@@ -115,8 +116,8 @@ enum ReviewFrame {
                 let start = CACurrentMediaTime()
                 let elapsed = try autoreleasepool {
                     let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
-                        cameraMatrix: camera.matrix, aspectRatio: Float(size.width / size.height),
-                        renderers: [scene.renderer], cameraOverride: .orthographic(halfHeight: camera.halfHeight(in: size)),
+                        cameraMatrix: camera.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
+                        renderers: [scene.renderer], cameraOverride: camera.projection(in: size),
                         shadows: scene.shadows, sampleCount: scene.sampleCount)
                     return try renderer.render(element).gpuTime
                 }

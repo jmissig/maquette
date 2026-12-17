@@ -37,9 +37,12 @@ nonisolated struct OrbitCamera {
     private var tilt: Float = 0
     private var offset = SIMD3<Float>.zero
     private(set) var zoom: Float = 1
-    static let zoomRange: ClosedRange<Float> = 0.5...8
+    let zoomRange: ClosedRange<Float>
+    let hasSurround: Bool
 
-    init(opening: simd_float4x4, width: Float, height: Float, buildingCenter: SIMD3<Float>, frontYaw: Float = 0) {
+    init(opening: simd_float4x4, width: Float, height: Float, buildingCenter: SIMD3<Float>, frontYaw: Float = 0, hasSurround: Bool = false) {
+        self.hasSurround = hasSurround
+        zoomRange = (hasSurround ? 0.05 : 0.5)...8
         frontRotation = .init(simd_quatf(angle: frontYaw * (.pi / 180), axis: [0, 1, 0]))
         self.opening = opening
         self.width = width
@@ -85,7 +88,14 @@ nonisolated struct OrbitCamera {
     // Match the orthographic span at the pivot plane with a 60° vertical field of view.
     func viewMatrix(in size: CGSize, look: simd_quatf = .init(real: 1, imag: .zero)) -> simd_float4x4 {
         var pose = matrix
-        guard mode.hasDepth else { return pose }
+        guard mode.hasDepth else {
+            // Pull back along the optical axis without changing the orthographic frame.
+            // Otherwise the near plane slices through foreground hills when zooming out.
+            if hasSurround && !mode.flat {
+                pose.columns.3 += pose.columns.2 * min(2_000, halfHeight(in: size) * 3)
+            }
+            return pose
+        }
         pose.columns.3 = SIMD4(target + pose.columns.2.xyz * (halfHeight(in: size) * sqrt(3)), 1)
         return mode == .gyro ? pose * simd_float4x4(look) : pose
     }
@@ -115,7 +125,7 @@ nonisolated struct OrbitCamera {
     mutating func reframe(from start: CGPoint, to end: CGPoint, factor: CGFloat, in size: CGSize) {
         guard size.width > 0, size.height > 0, factor.isFinite, factor > 0 else { return }
         let oldScale = 2 * halfHeight(in: size) / Float(size.height)
-        zoom = min(Self.zoomRange.upperBound, max(Self.zoomRange.lowerBound, zoom * Float(factor)))
+        zoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, zoom * Float(factor)))
         let newScale = 2 * halfHeight(in: size) / Float(size.height)
         let x = Float(start.x - size.width / 2) * oldScale - Float(end.x - size.width / 2) * newScale
         let y = Float(size.height / 2 - start.y) * oldScale - Float(size.height / 2 - end.y) * newScale
@@ -124,7 +134,7 @@ nonisolated struct OrbitCamera {
     }
 
     mutating func magnify(_ factor: Float) {
-        zoom = min(Self.zoomRange.upperBound, max(Self.zoomRange.lowerBound, zoom * factor))
+        zoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, zoom * factor))
     }
 }
 

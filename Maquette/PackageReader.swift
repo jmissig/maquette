@@ -45,8 +45,10 @@ nonisolated struct Building: Decodable {
     let stages: [Stage]
 
     // Manifest order is not a loading dependency. Defer rooms until requested.
+    static let loadOrder = ["ground", "rim", "exterior", "shared", "neighborhood", "surround", "plants"]
+
     var openingStages: [Stage] {
-        ["ground", "exterior", "shared"].compactMap { id in stages.first { $0.id == id } }
+        Self.loadOrder.compactMap { id in stages.first { $0.id == id } }
     }
 
     static func read(from folder: URL) throws -> Self {
@@ -68,7 +70,7 @@ nonisolated struct Building: Decodable {
         }
         var seen = Set<String>()
         for stage in building.stages {
-            guard ["ground", "exterior", "shared", "interior"].contains(stage.id),
+            guard Self.loadOrder.contains(stage.id) || stage.id == "interior",
                   seen.insert(stage.id).inserted, stage.file == stage.id + ".glb",
                   stage.meshNodes > 0, stage.sha256.utf8.count == 64,
                   stage.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
@@ -76,6 +78,9 @@ nonisolated struct Building: Decodable {
         }
         guard !seen.isDisjoint(with: ["exterior", "shared"]) else {
             throw PackageIssue("No geometry for the opening view.")
+        }
+        if seen.contains("rim") && !seen.contains("ground") {
+            throw PackageIssue("A display rim needs local ground.")
         }
         return building
     }

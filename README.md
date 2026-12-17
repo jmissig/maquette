@@ -16,7 +16,7 @@ The bottom-right selector follows the [document’s floor list](docs/export.md#f
 
 ## Loading and performance
 
-Terrain appears first when present. Explore it while the exterior and building details load. A failed later stage leaves the partial model available; Reload Model reopens the package from the beginning.
+Terrain appears first when present. Explore it while the exterior and building details load. A [site package](docs/export.md#assembled-site-comparisons) then adds neighboring buildings, distant terrain and vegetation without moving the camera. Zoom farther out on documents with surrounding terrain. Floor cuts and 2D drawings isolate the building. A failed later stage leaves the partial model available; Reload Model reopens the package from the beginning.
 
 During camera movement, the viewer keeps the geometry, antialiasing and sunlight, uses a smaller shadow filter and skips ambient occlusion and contact shadows. Full shading returns after 240 ms without a camera change.
 
