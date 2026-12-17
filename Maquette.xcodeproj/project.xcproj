@@ -56,6 +56,7 @@
         "INFOPLIST_FILE": "DocumentTypes.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Maquette",
         "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
+        "INFOPLIST_KEY_LSApplicationCategoryType[sdk=macosx*]": "public.app-category.graphics-design",
         "INFOPLIST_KEY_NSMotionUsageDescription[sdk=iphoneos*]": "Look around the model by moving your device in Gyro mode.",
         "INFOPLIST_KEY_NSMotionUsageDescription[sdk=iphonesimulator*]": "Look around the model by moving your device in Gyro mode.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
