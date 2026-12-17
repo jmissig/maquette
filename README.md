@@ -61,6 +61,8 @@ swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors \
 "$work/check-meshes"
 ```
 
+Each phase reports upper median / nearest-rank p95 milliseconds for wall, GPU, caller element construction, framework update, setup and encoding. CPU phase times exclude submission and waiting. The first opening-stage frame is offscreen completion since open, not a presented frame or first terrain. Record live presentation timing separately on hardware.
+
 Compare `full` and `motion` for matched wide and close orbits, then `spin` for repeated full turns at two tilts. The harness uses a single offscreen renderer at 2560 × 1440, discards the first four frames of each phase for timing and checks lighting restoration. Each frame waits for GPU completion. Wall time includes that wait; neither it nor GPU time alone is live FPS. Compare app footprint, Metal allocations (not additive to footprint) and the process peak from `time`. Repeat on hardware for gesture responsiveness, peak load and memory pressure.
 
 On SceneSprockets updates, recheck whether its glTF → scene → PBR path still packs all vertices per submesh, and whether transparent ordering still creates new cached models before a second PBR depth sort. Compare a full-quality `--render-orbit` capture and repeated rotations before retiring the workarounds.

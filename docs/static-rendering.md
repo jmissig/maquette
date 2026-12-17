@@ -1,0 +1,65 @@
+# Static rendering for Pocket Maquette
+
+**Plan, not shipped.** Starting point: Maquette `2a1ea86`, SceneSprockets `21adc347`.
+
+Keep SceneSprockets and its physically based materials. **Use the graph to describe what can change; draw the static world from persistent GPU resources.** A camera turn should change the view, visibility and glass ordering, not reconstruct the relationships between rooms, furniture and materials.
+
+## What changes
+
+[BuildingLoader](../Maquette/BuildingLoader.swift) already produces a `GLTFAsset` with an immutable, instanced `PBRModel`. [BuildingScene](../Maquette/BuildingScene.swift) converts it back into mesh nodes through `ModelFile.load`. The scene material renderer then packs geometry into cached PBR models. [PlantBatch](../Maquette/PlantBatch.swift) fixes repeated packing within vegetation but still starts from those converted meshes.
+
+There are **two different costs**. Conversion and repacking primarily hurt load time, memory and structural changes. The existing graph caches presentations and models; it does **not** upload every mesh on every orbit. Frame costs include entry processing, batch construction, visibility, pose preparation, draw encoding, shading and synchronization. Direct PBR still does per-frame work. Measure both costs independently.
+
+- **Document and interaction:** keep hierarchy, authored transforms, camera, selectable assemblies, floor and room membership. Ownership is a tree; room, layer, category and variant membership can overlap. The graph need not contain a drawable node per primitive.
+- **Resident stage:** retain the loader's model, bounds and compact lookup tables. Release temporary container data when safe. Share geometry and textures across instances. Bound residency by loaded stages, not by the number of views or floors visited.
+- **Frame:** publish immutable snapshots to the draw thread. Supply camera-relative transforms, lighting, visible instances and ordered transparent draws. Keep the same rendering code for the live view and offscreen checks. No second engine, permanent dual path or new document format prerequisite.
+
+## Migration order
+
+### 1. Establish the cost of one frame
+
+Use the [matched Safari orbit](../README.md#comparing-the-full-site-with-webgl) on Saga, with no competing builds. Save three warm runs, a cold open, a full spin and fixed captures outside Git. Record p50/p95 wall time, GPU time, CPU phases, peak footprint, Metal allocation, time to first presented frame and to first detailed frame. Count geometry uploads, repacks, batches and visible placements. Use MetalSprockets' CPU phase timings plus Instruments where necessary; wall minus GPU is **not** a CPU profile.
+
+Reference: 636 full site, 7.75M triangles, 2560 × 1440, 4× MSAA. Motion medians were ~39 ms wide / 34 ms close (~24 / 21 ms GPU), peak ~3.69 GB; warm Safari control ~13 / 10 ms. These are synchronous offscreen comparisons with different lighting, not live FPS or the production website. Keep resolution, model, pose, MSAA and motion/rest quality fixed while comparing paths. Record stationary redraw cost separately.
+
+### 2. Replace plant repacking with the imported model
+
+Start with vegetation: the reviewed 636 file has 847 placements, 963 opaque and 1,325 masked primitive instances, no blended surfaces or animation. Select eligibility from actual contents, not just a stage name.
+
+1. Before transforming the document, retain the mapping from authored node to render instances. Don't split static primitives on the direct path. Retain `asset.model` and pass it to `MetalSprocketsPBR.PBRRenderer` instead of rebuilding it with `PBRGeometryBuilder`. Keep the original pose, mirrored winding, material bindings and mask cutoffs. Check that culling uses the model's node indices, **not** the old mesh-entry order. Multiple primitives can share a node; GPU-instanced copies may need separate visibility groups.
+2. First replace the matching draw in [StablePBRRenderer](../Maquette/StablePBRRenderer.swift), with the graph still supplying required pass participation. One owner per draw per pass. Treat any temporary duplicate residency as a migration cost, not the destination. Then remove full mesh conversion for eligible stages as step 3 takes ownership of the passes.
+3. Compare with the committed path via saved captures, not a permanent runtime flag. Require every placement, correct masked edges, no new geometry uploads during orbit, and no memory growth across repeated spins. Inspect both near and distant foliage, silhouettes and shadows. Verify a package **without** vegetation too.
+
+### 3. Remove static meshes from per-frame graph traversal
+
+Move plants, ground, rim and surround first. Keep `SceneView` and the camera/light graph initially. A public `sceneRenderStage(.afterOpaque)` hook (offscreen: `SceneGraphElement.renderStage`) can insert opaque content before glass. **It does not automatically add that content to shadow, AO/depth or transmission passes.** Do not use a decoration after glass. Check the actual pass order at the pinned revision.
+
+Before removing graph geometry, supply the same resident draws to every required pass, via a stage-level material renderer or a small upstream extension if the public hooks are insufficient. Keep existing nodes for an unmigrated stage until parity is proved. Preserve shadow casters outside the camera frustum, depth convention, lighting origin, bounds, debug counts and picking. Never submit an object through both paths in the same pass.
+
+Publish each prepared stage once, off the UI actor where possible. Keep coordinated reads, hash checks, cancellation and partial recovery. Retire old resources only after in-flight submissions finish. Confirm the rim disappears only after successful surround attachment and the house pivot never follows the terrain. Preserve terrain hiding in plans and floor cuts.
+
+**Decision point:** compare the imported-model change against removing graph work. If the latter makes little difference, stop dismantling the graph. If GPU time dominates, profile overdraw, masked foliage, visible triangles and shader cost before more CPU work. The current GPU time alone exceeds the 16.7 ms frame budget.
+
+### 4. Move mixed stages and protect semantic interactions
+
+Next: neighborhood, exterior, shared, then on-demand interior. The first three include 2, 54 and 25 blended primitive instances respectively in 636. Keep opaque/masked draws ahead of glass. Maintain one cross-stage back-to-front ordering for blended items; drawing complete stage models in stage order is not sufficient. Keep transmission separate from alpha blending. If needed, build an ordered list referencing existing primitives and materials, not new vertex buffers. Check both sides of windows during a full turn.
+
+- Map a stable authored object ID to its assembly, parent transform, memberships and one or more stage-local instance handles. Reverse-map picking to the same ID. Use transient handles for older packages; never persist names or traversal indices as identity. Add whitelisted IDs and memberships to the exporter and reader together, separately from the first rendering change.
+- Exercise a synthetic furnished room and later one furnished 1812 room: tap a cushion to select the sofa; hide furniture without hiding fixtures; move one chair without moving another that shares its mesh. Don't assume the current 1812 shell contains the furniture. Promote only moving subtrees to dynamic transforms; no scene-wide rebuild.
+- Keep [FloorSection](../Maquette/FloorSection.swift) working until direct draws support cuts. Hide whole objects by membership where available. For crossing walls and stairs, replace **only** affected primitives with section geometry. Keep clipping consistent for drawing, shadows and picking. Test Roof → Loft → 1 → G → Roof, all elevations, perspective, and a document with different or absent floors.
+
+### 5. Make redraw and invalidation explicit
+
+- **Camera only:** update view, culling and glass order. Reuse immutable batches. No asset decoding, repacking or full semantic traversal.
+- **Selection / room / floor:** update highlights and visibility for affected groups; recut only crossings. Invalidate affected shadow casters.
+- **Stage arrival, transform or material change:** invalidate affected ranges, bounds, picking and dependent passes. Coalesce updates. A material becoming transparent changes its pass.
+- **Sun or caster change:** refresh shadow depth. Reuse it across views only with valid light-space coverage, stable origin and correct in-flight texture ownership. Camera-fitted cascades may need refitting. Keep the current motion policy until reuse is verified.
+- **Still scene:** render the final fully lit frame after motion settles, then stop redundant redraws. Resume for input, gyro, resize, stage arrival, animation or lighting. Do not let the debug overlay drive the scene.
+
+## Acceptance and rollout
+
+Keep each step independently reversible. First require a repeatable CPU or memory benefit with no material regression elsewhere. Target a matched motion median below 25 ms as an intermediate milestone, then Safari parity and sustained 60 FPS on the M4 iPad Pro. Neither offscreen timings nor reduced image quality count as a device pass.
+
+Run the camera, reader and mesh checks, add synthetic tests for mapping, shared instances, invalidation and visibility, and build Mac and iOS Release. Compare the opening, close glass, whole disk, elevation and restored roof; explain pixel differences. Reopen 636 and 1812 alternately and check peak and retained memory. Remove obsolete primitive splitting, glass sorting and plant packing workarounds only when their regression cases pass.
+
+**Human review:** show matched images and timings after the first complete site migration, then review moving/rest lighting and touch on iPad. Check iPhone 16 Pro under the normal memory limit. No signing, entitlement, tag, shared package or Cloud workflow changes for this migration. Use TestFlight for hardware confirmation, not the optimization loop.

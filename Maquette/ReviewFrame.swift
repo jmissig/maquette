@@ -40,7 +40,7 @@ enum ReviewFrame {
                     exit(0)
                 }
                 if args[1] == "--profile-model" {
-                    try await profile(scene, mode: args[3])
+                    try await profile(scene, mode: args[3], opened: start)
                     exit(0)
                 }
                 if args[1] == "--render-site" { scene.framing.magnify(0.36) }
@@ -81,7 +81,7 @@ enum ReviewFrame {
         }
     }
 
-    private static func profile(_ scene: BuildingScene, mode: String) async throws {
+    private static func profile(_ scene: BuildingScene, mode: String, opened: ContinuousClock.Instant) async throws {
         guard ["full", "motion", "spin"].contains(mode) else {
             throw PackageIssue("Expected full, motion or spin.")
         }
@@ -97,6 +97,10 @@ enum ReviewFrame {
             camera.reframe(from: center, to: center, factor: zoom, in: size)
             var gpu: [Double] = []
             var wall: [Double] = []
+            var build: [Double] = []
+            var update: [Double] = []
+            var setup: [Double] = []
+            var encode: [Double] = []
             let rotating = phase != "idle" && phase != "start"
             let steps = rotating && mode == "spin" ? 90 : 24
             if mode == "spin" { camera.orbit(yawBy: 0, tiltBy: -Float(zoom) / 20) }
@@ -124,15 +128,32 @@ enum ReviewFrame {
                         cameraMatrix: camera.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
                         renderers: [scene.renderer], cameraOverride: camera.projection(in: size),
                         shadows: scene.activeShadows, sampleCount: scene.sampleCount)
-                    return try renderer.render(element).gpuTime
+                    let built = CACurrentMediaTime()
+                    let frame = try renderer.render(element)
+                    return (built - start, frame.gpuTime, frame.cpuPhaseTimings)
                 }
                 if index >= 4 {
                     wall.append((CACurrentMediaTime() - start) * 1000)
-                    if let elapsed { gpu.append(elapsed * 1000) }
+                    build.append(elapsed.0 * 1000)
+                    if let duration = elapsed.1 { gpu.append(duration * 1000) }
+                    if let timing = elapsed.2 {
+                        update.append(timing.update * 1000)
+                        setup.append(timing.setup * 1000)
+                        encode.append(timing.workload * 1000)
+                    }
+                } else if index == 0 && phase == "start" {
+                    print("first frame (opening stages, offscreen)", ContinuousClock.now - opened)
                 }
                 await Task.yield()
             }
-            print(phase, "median ms", wall.sorted()[wall.count / 2], "gpu ms", gpu.isEmpty ? -1 : gpu.sorted()[gpu.count / 2],
+            func summary(_ series: [Double]) -> String {
+                let values = series.sorted()
+                guard !values.isEmpty else { return "n/a" }
+                let tail = Int(ceil(Double(values.count) * 0.95)) - 1
+                return [values[values.count / 2], values[tail]].map { String(($0 * 100).rounded() / 100) }.joined(separator: "/")
+            }
+            print(phase, "median ms/p95", summary(wall), "gpu", summary(gpu),
+                  "build", summary(build), "update", summary(update), "setup", summary(setup), "encode", summary(encode),
                   "MiB", (FrameMeter.footprint() ?? 0) >> 20, "Metal MiB", renderer.device.currentAllocatedSize >> 20)
         }
     }
