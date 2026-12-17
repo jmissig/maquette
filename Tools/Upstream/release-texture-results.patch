@@ -1,0 +1,11 @@
+--- a/Sources/MetalSprocketsGLTF/GLTFMaterialResource.swift
++++ b/Sources/MetalSprocketsGLTF/GLTFMaterialResource.swift
+@@ -176,7 +176,7 @@
+         // Each iteration writes only its own slot.
+         nonisolated(unsafe) let results = UnsafeMutableBufferPointer<Result<MTLTexture, Error>?>.allocate(capacity: jobs.count)
+         results.initialize(repeating: nil)
+-        defer { results.deallocate() }
++        defer { results.deinitialize(); results.deallocate() }
+         let device = device
+         DispatchQueue.concurrentPerform(iterations: jobs.count) { index in
+             let job = jobs[index]

@@ -1,4 +1,5 @@
 import MetalSprocketsUI
+import simd
 import SceneSprockets
 import SceneSprocketsPBR
 import SwiftUI
@@ -11,18 +12,36 @@ struct ModelSurface: View {
     @Environment(\.scenePhase) private var phase
     @State private var meter = FrameMeter()
 
+    private struct Inputs: Equatable {
+        let revision: UInt64
+        let size: CGSize
+        let camera: simd_float4x4
+        let zoom: Float
+        let mode: CameraMode
+        let phase: ScenePhase
+    }
+
     var body: some View {
         GeometryReader { proxy in
             if proxy.size.width > 0, proxy.size.height > 0 {
                 let compact = proxy.size.width < 600
+                let inputs = Inputs(revision: scene.revision, size: proxy.size,
+                                    camera: scene.framing.viewMatrix(in: proxy.size, look: gyro.rotation),
+                                    zoom: scene.framing.zoom, mode: scene.framing.mode, phase: phase)
                 SceneView(scene.graph, pointOfView: scene.camera, renderers: scene.renderers)
-                    .sceneCamera(matrix: .constant(scene.framing.viewMatrix(in: proxy.size, look: gyro.rotation)),
+                    .sceneCamera(matrix: .constant(inputs.camera),
                                  override: scene.projection(for: scene.framing, in: proxy.size))
+                    .sceneDelegate(scene.demand)
                     .sceneShadows(scene.activeShadows)
                     .sceneAntialiasing(sampleCount: scene.sampleCount)
                     .onSceneFrameTimingChange(id: showDebug) { timing in
+                        #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
+                        scene.demand.frames += 1
+                        #endif
                         if showDebug { meter.sample(fps: timing.currentFPS, gpuTime: timing.gpuTime, graph: scene.graph) }
                     }
+                    .metalIsPaused(phase != .active || (!scene.moving && scene.demand.settled))
+                    .onChange(of: inputs, initial: true) { scene.demand.invalidate() }
                     .onChange(of: scene.framing.matrix) { scene.cameraMoved() }
                     .onChange(of: scene.framing.zoom) { scene.cameraMoved() }
                     .overlay { CameraInput(camera: $scene.framing, gyro: gyro) }

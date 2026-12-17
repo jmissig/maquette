@@ -11,9 +11,31 @@ import SwiftMesh
 import simd
 
 @Observable final class BuildingScene {
+    let demand = FrameDemand()
+    private(set) var revision: UInt64 = 0
+
+    // Mutate only at structural boundaries, never on a timing callback.
+    private func invalidate() {
+        revision &+= 1
+        demand.invalidate()
+    }
+
     let graph: SceneGraph
     let sampleCount = MTLCreateSystemDefaultDevice()?.supportsTextureSampleCount(4) == true ? 4 : 1
     let camera: SceneGraph.Node
+    private let sun: SceneGraph.Node
+
+    func setSun(direction: SIMD3<Float>) {
+        let length = simd_length(direction)
+        guard length.isFinite, length > 0.0001 else { return }
+        let ray = direction / length
+        let up: SIMD3<Float> = abs(ray.y) > 0.999 ? [0, 0, 1] : [0, 1, 0]
+        let x = simd_normalize(simd_cross(up, ray))
+        sun.transform = .init(storing: simd_float4x4(
+            SIMD4(x, 0), SIMD4(simd_cross(ray, x), 0), SIMD4(ray, 0), SIMD4(ray, 1)))
+        invalidate()
+    }
+
     private let house = SceneGraph.Node(label: "House")
     private(set) var initialCamera: OrbitCamera
     private let site = SceneGraph.Node(label: "Site")
@@ -36,7 +58,7 @@ import simd
     }
 
     var activeShadows: Shadows? { moving ? nil : shadows }
-    private var moving = false
+    private(set) var moving = false
     private let shadows = Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
     let renderers: [any MaterialRenderer]
 
@@ -63,17 +85,22 @@ import simd
 
     private func update(_ edit: StageContents.Edit, floor: Building.Floor?) throws {
         var pending: [(StageContents, StageContents.Snapshot)] = []
+        let rooms = edits.hiddenRooms.symmetricDifference(edit.hiddenRooms)
         let changed = edits.hiddenLayers.symmetricDifference(edit.hiddenLayers)
         for stage in contents.values {
             let building = ["shared", "exterior", "interior"].contains(stage.label)
             guard (building && selectedFloor != floor) || stage.handles.values.contains(where: {
+                if let membership = $0.object?.rooms, !rooms.isDisjoint(with: membership) { return true }
                 if let layers = $0.object?.layers, !changed.isDisjoint(with: layers) { return true }
                 guard let key = $0.selection else { return false }
                 return edits.offsets[key] != edit.offsets[key]
+                    || edits.translucent.contains(key) != edit.translucent.contains(key)
+                    || (edits.highlight == key) != (edit.highlight == key)
             }) else { continue }
             pending.append((stage, try stage.prepare(edit, floor: building ? floor : nil)))
         }
         for (stage, snapshot) in pending { stage.publish(snapshot) }
+        if !pending.isEmpty { invalidate() }
         edits = edit
     }
 
@@ -87,6 +114,7 @@ import simd
         section.apply(cutY: floor.cutY, to: fallback)
         selectedFloor = floor
         updateTerrain()
+        invalidate()
     }
 
     init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor], hasSurround: Bool) throws {
@@ -106,9 +134,10 @@ import simd
         camera = .camera(.orthographic(halfHeight: opening.height / 2),
                          label: "Opening", transform: .init(storing: pose))
         root.addChild(camera)
-        root.addChild(.light(.directional(color: [1, 0.91, 0.79], intensity: 3.4),
+        sun = .light(.directional(color: [1, 0.91, 0.79], intensity: 3.4),
                              label: "Soft daylight",
-                             transform: .init(position: [-6, 7, 2], lookingAt: .zero)))
+                             transform: .init(position: [-6, 7, 2], lookingAt: .zero))
+        root.addChild(sun)
         graph = SceneGraph(root: root)
         graph.environment.background = .color([0.80, 0.79, 0.74, 1])
         graph.environment.toneMapping = .pbrNeutral
@@ -119,20 +148,25 @@ import simd
     // Keep direct sunlight, environment lighting, geometry and antialiasing.
     private func setMotionQuality(_ moving: Bool) {
         self.moving = moving
+        invalidate()
         graph.environment.ambientOcclusion = moving ? nil : .init(radius: 0.65, intensity: 1.15, sampleCount: 20)
         graph.environment.contactShadows = moving ? nil : .init(length: 0.45, thickness: 0.10, strength: 0.7)
     }
 
     @ObservationIgnored private var restoreLighting: Task<Void, Never>?
 
+    @ObservationIgnored private var deadline = ContinuousClock.now
+
     func cameraMoved() {
-        if restoreLighting == nil { setMotionQuality(true) }
-        restoreLighting?.cancel()
+        deadline = .now + .milliseconds(240)
+        guard restoreLighting == nil else { return }
+        setMotionQuality(true)
         restoreLighting = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(240)) } catch { return }
-            guard !Task.isCancelled, let self else { return }
-            setMotionQuality(false)
-            restoreLighting = nil
+            while let wake = self?.deadline, wake > .now {
+                do { try await Task.sleep(until: wake, clock: .continuous) } catch { return }
+            }
+            self?.restoreLighting = nil
+            self?.setMotionQuality(false)
         }
     }
 
@@ -181,7 +215,12 @@ import simd
         }
         let building = stage == "exterior" || stage == "shared" || stage == "interior"
         if building {
-            (contents[stage] == nil ? fallback : house).addChild(node)
+            if contents[stage] == nil {
+                fallback.addChild(node)
+                if let y = selectedFloor?.cutY { section.apply(cutY: y, to: fallback) }
+            } else {
+                house.addChild(node)
+            }
         } else {
             site.addChild(node)
             if stage == "rim" { rim = node }
@@ -189,8 +228,9 @@ import simd
             if stage == "surround" { rim?.isVisible = false }
             updateTerrain()
         }
+        invalidate()
         // Distant context must not change the depth of the orbit pivot.
-        guard building || stage == "ground" else { return }
+        guard stage != "interior", building || stage == "ground" else { return }
         if let bounds = (building ? house : node).subtreeBounds {
             let center = (bounds.min + bounds.max) / 2
             initialCamera.refinePivot(center: center)

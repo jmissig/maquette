@@ -22,7 +22,7 @@ During camera movement, the viewer keeps the geometry, antialiasing and sunlight
 
 Select the ladybug (**Debug Statistics**, ⇧⌘D) in the toolbar to show or hide the readout, including in TestFlight. It starts off. The readout doesn't intercept gestures or send telemetry.
 
-- **FPS** is the renderer’s rolling frame rate. **GPU (ms)** is the latest available completed GPU submission time, not total frame latency. **App memory** is the current process footprint, not GPU allocation or peak memory. **Triangles** counts active scene geometry, not just triangles in the camera frustum. Live samples refresh at most twice per second.
+- **FPS** is the renderer’s rolling frame rate. **GPU (ms)** is the latest available completed GPU submission time, not total frame latency. **App memory** is the current process footprint, not GPU allocation or peak memory. **Triangles** counts active scene geometry, not just triangles in the camera frustum. Live samples refresh at most twice per second. At rest the view stops drawing and shows the last sample, not ongoing FPS.
 - **Terrain ready** and **Model ready** are elapsed times from starting the open operation until the corresponding scene content is attached, not display presentation times. They include file access during loading, but not time in the file picker. The total excludes deferred interiors. You can turn the overlay on after loading to see the times.
 
 ## Camera checks
@@ -64,6 +64,12 @@ swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors \
 Each phase reports upper median / nearest-rank p95 milliseconds for wall, GPU, caller element construction, framework update, setup and encoding. CPU phase times exclude submission and waiting. The first opening-stage frame is offscreen completion since open, not a presented frame or first terrain. Record live presentation timing separately on hardware.
 
 Compare `full` and `motion` for matched wide and close orbits, then `spin` for repeated full turns at two tilts. The harness uses a single offscreen renderer at 2560 × 1440, discards the first four frames of each phase for timing and checks lighting restoration. Each frame waits for GPU completion. Wall time includes that wait; neither it nor GPU time alone is live FPS. Compare app footprint, Metal allocations (not additive to footprint) and the process peak from `time`. Repeat on hardware for gesture responsiveness, peak load and memory pressure.
+
+Additional Mac checks (same profiling build; do not run concurrently with timings):
+
+- `"$app" --check-reopen "$MODEL" "$OTHER_MODEL"` alternates two packages four times, checks scene deallocation, and prints post-close footprint, Metal allocation and weak resource probes. Prefix with `MAQUETTE_LOAD_ONLY=1` to isolate importing from drawing. Weak probes sample the shared stage; false can also mean no eligible shared stage. A successful exit checks scene lifetime, **not** absence of retained GPU resources.
+- `"$app" --check-window "$ROOM" test` opens a temporary Mac test window with statistics enabled. It checks that frames settle after initial display, orbit, resize, lighting and floor changes. Use the [room fixture](docs/export.md#optional-static-object-metadata) on an active Mac display.
+- `"$app" --check-room "$ROOM" test` exercises selection, assembly transforms, layer/room visibility, material pass changes and section ray tests. `--check-interior` expects the original three-stage synthetic export with a roof and a cut floor; it checks a deferred interior attaches exactly once without resetting the camera. Neither command tests touch input.
 
 On SceneSprockets updates, recheck whether its glTF → scene → PBR path still packs all vertices per submesh, and whether transparent ordering still creates new cached models before a second PBR depth sort. Compare a full-quality `--render-orbit` capture and repeated rotations before retiring the workarounds.
 

@@ -1,5 +1,7 @@
 #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
 import AppKit
+import SwiftUI
+import SwiftMesh
 import Metal
 import MetalSprockets
 import MetalSprocketsPBR
@@ -48,14 +50,121 @@ enum ReviewFrame {
         precondition(stage.picking.count == 1 && hit(-6) == nil && hit(6)?.selection == .object("lamp"))
         try scene.apply(.init())
         precondition(stage.picking.count == 5 && hit(0)?.selection == .object("chair-a"))
-        print("Assembly, picking, shared mesh movement and visibility passed.")
+        var style = StageContents.Edit()
+        style.highlight = .assembly("sofa")
+        try scene.apply(style)
+        guard let surface = scene.graph.presentation().meshes.first?.material as? ResidentSurface else {
+            throw PackageIssue("Expected highlighted resident geometry.")
+        }
+        let selected = surface.stage.model.opaqueInstances.filter { $0.material.uniforms.emissiveFactor.x == 0.3 }
+        precondition(selected.count == 2 && selected[0].material === selected[1].material)
+        let original = selected[0].material
+        var zeroAlpha = original.uniforms
+        zeroAlpha.baseColorFactor.w = 0
+        zeroAlpha.baseColor.enabled = 1
+        let ghost = StageContents.ghost(original.with(uniforms: zeroAlpha))
+        precondition(ghost.isBlended && ghost.uniforms.baseColorFactor.w == 0.35 && ghost.uniforms.baseColor.enabled == 0)
+        style.translucent = [.object("chair-b")]
+        try scene.apply(style)
+        let glass = scene.graph.presentation().meshes.filter { $0.isTransparent }
+        precondition(glass.count == 1 && glass.first?.renderingOrder == 0)
+        style.hiddenRooms = ["living"]
+        try scene.apply(style)
+        precondition(stage.picking.isEmpty)
+        try scene.apply(.init())
+        precondition(scene.graph.presentation().meshes.allSatisfy { !$0.isTransparent })
+        print("Assembly, picking, shared mesh movement, visibility and pass changes passed.")
+    }
+
+    private static func checkDemand(_ scene: BuildingScene) throws {
+        let demand = scene.demand
+        precondition(!demand.settled)
+        demand.sceneView(didApplyConstraintsAtTime: 0)
+        precondition(!demand.settled)
+        demand.invalidate()
+        demand.sceneView(didApplyConstraintsAtTime: 1)
+        precondition(!demand.settled)
+        demand.sceneView(didApplyConstraintsAtTime: 2)
+        precondition(demand.settled)
+        demand.sceneView(didApplyConstraintsAtTime: 3)
+        precondition(demand.settled)
+    }
+
+    private static func checkWindow(_ scene: BuildingScene, session: ModelSession) async throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 440),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let surface = ModelSurface(scene: scene, session: session, showDebug: true)
+            .environment(\.scenePhase, .active)
+        window.contentView = NSHostingView(rootView: surface)
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        func settled(after before: Int) async throws -> Int {
+            for _ in 0..<50 {
+                try await Task.sleep(for: .milliseconds(100))
+                let count = scene.demand.frames
+                if scene.demand.settled, !scene.moving, count > before {
+                    try await Task.sleep(for: .milliseconds(650))
+                    if count == scene.demand.frames { return count }
+                }
+            }
+            throw PackageIssue("View did not settle: \(scene.demand.frames) frames after \(before).")
+        }
+        let initial = try await settled(after: 0)
+        scene.framing.orbit(yawBy: 0.25, tiltBy: 0)
+        let rotated = try await settled(after: initial)
+        window.setContentSize(CGSize(width: 660, height: 480))
+        let resized = try await settled(after: rotated)
+        print("Settled frame counts", initial, rotated, resized)
+        scene.setSun(direction: [0, 1, 0])
+        let relit = try await settled(after: resized)
+        print("Lighting settled", relit)
+        if let floor = scene.floors.last {
+            scene.selectFloor(floor)
+            print("Floor settled", try await settled(after: relit))
+        }
     }
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
+                if args[1] == "--check-reopen" {
+                    for path in Array(repeating: [args[2], args[3]], count: 4).flatMap({ $0 }) {
+                        weak var previous: BuildingScene?
+                        weak var texture: MTLTexture?
+                        weak var vertex: MTLBuffer?
+                        weak var content: StageContents?
+                        weak var finish: PBRMaterial?
+                        do {
+                            let session = ModelSession(URL(fileURLWithPath: path))
+                            try await session.prepare()
+                            guard let scene = session.scene else { throw PackageIssue("Empty scene.") }
+                            previous = scene
+                            content = scene.contents["shared"]
+                            vertex = content?.original.opaqueInstances.first?.primitive.mesh.vertexBuffer
+                            finish = content?.original.opaqueInstances.first?.material
+                            texture = content?.original.opaqueInstances.flatMap { $0.material.textureBindings.map(\.texture) }.max(by: { $0.width < $1.width })
+                            try checkDemand(scene)
+                            if ProcessInfo.processInfo.environment["MAQUETTE_LOAD_ONLY"] != "1" {
+                                try autoreleasepool {
+                                    let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
+                                                                         depthUsage: Shadows.requiredDepthUsage)
+                                    let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
+                                        cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
+                                        renderers: scene.renderers, cameraOverride: scene.projection(for: scene.framing, in: size),
+                                        shadows: scene.activeShadows, sampleCount: scene.sampleCount)
+                                    _ = try renderer.render(element)
+                                }
+                            }
+                        }
+                        try await Task.sleep(for: .milliseconds(350))
+                        guard previous == nil else { throw PackageIssue("Retained a closed scene.") }
+                        print("alive stage/vertex/material/texture", content != nil, vertex != nil, finish != nil, texture != nil)
+                        print("closed", FrameMeter.footprint() ?? 0, "Metal", MTLCreateSystemDefaultDevice()?.currentAllocatedSize ?? 0, "peak", FrameMeter.footprint(peak: true) ?? 0)
+                    }
+                    exit(0)
+                }
                 let session = ModelSession(URL(fileURLWithPath: args[2]))
                 let output = URL(fileURLWithPath: args[3])
                 var preview: OrbitCamera?
@@ -74,6 +183,43 @@ enum ReviewFrame {
                     }
                 }
                 guard let scene = session.scene else { throw PackageIssue("No scene loaded.") }
+                if args[1] == "--check-interior" {
+                    guard let floor = scene.floors.last, floor.cutY != nil, scene.contents["interior"] == nil else {
+                        throw PackageIssue("Expected a deferred room with floors.")
+                    }
+                    scene.selectFloor(floor)
+                    let camera = scene.framing.matrix
+                    let revision = scene.revision
+                    session.holdInteriorForTest = true
+                    defer { session.holdInteriorForTest = false }
+                    let first = Task { try await session.loadInterior() }
+                    let second = Task { try await session.loadInterior() }
+                    for _ in 0..<500 where session.waiterCount != 2 {
+                        try await Task.sleep(for: .milliseconds(2))
+                    }
+                    guard session.waiterCount == 2 else { throw PackageIssue("Waiters did not overlap.") }
+                    let cancelFirst = args[3] == "first"
+                    let cancelled = cancelFirst ? first : second
+                    cancelled.cancel()
+                    do {
+                        try await cancelled.value
+                        throw PackageIssue("Cancelled waiter unexpectedly finished.")
+                    } catch is CancellationError {}
+                    guard session.waiterCount == 1 else { throw PackageIssue("Lost the remaining waiter.") }
+                    session.holdInteriorForTest = false
+                    try await (cancelFirst ? second : first).value
+                    try await session.loadInterior()
+                    guard session.importCount == 1, scene.contents["interior"] != nil, scene.revision == revision + 1,
+                          scene.selectedFloor == floor, scene.framing.matrix == camera else {
+                        throw PackageIssue("Late interior changed the view or loaded twice.")
+                    }
+                    print("Deferred interior passed.")
+                    exit(0)
+                }
+                if args[1] == "--check-window" {
+                    try await checkWindow(scene, session: session)
+                    exit(0)
+                }
                 if args[1] == "--check-room" {
                     try checkRoom(scene)
                     exit(0)

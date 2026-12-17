@@ -48,18 +48,7 @@ final class StageContents {
             guard meshes[primitive.key] == nil else { continue }
             // SceneSprockets 21adc347 bounds and graph packing expect zero
             // offsets. Glass needs all channels; casters only positions and UV.
-            meshes[primitive.key] = autoreleasepool {
-                var source = primitive.mesh.cpuReadable()
-                if !item.material.isBlended {
-                    source.vertexDescriptor.attributes.removeAll {
-                        $0.semantic != .position && $0.semantic != .texcoord(0) && $0.semantic != .texcoord(1)
-                    }
-                }
-                return MetalMesh(device: source.vertexBuffer.device,
-                    attributes: source.vertexAttributeData(), submeshes: [
-                        .init(indices: source.submeshes[0].indices, primitiveType: primitive.primitiveType)
-                    ])
-            }
+            meshes[primitive.key] = Self.graphMesh(primitive, full: item.material.isBlended)
         }
         guard tags.keys.allSatisfy({ placements[$0] != nil }) else {
             throw PackageIssue("Object metadata references a missing placement.")
@@ -68,18 +57,60 @@ final class StageContents {
         graphMeshes = meshes
     }
 
+    private static func graphMesh(_ primitive: PBRModel.Primitive, full: Bool) -> MetalMesh {
+        autoreleasepool {
+            var source = primitive.mesh.cpuReadable()
+            if !full {
+                source.vertexDescriptor.attributes.removeAll {
+                    $0.semantic != .position && $0.semantic != .texcoord(0) && $0.semantic != .texcoord(1)
+                }
+            }
+            return MetalMesh(device: source.vertexBuffer.device,
+                attributes: source.vertexAttributeData(), submeshes: [
+                    .init(indices: source.submeshes[0].indices, primitiveType: primitive.primitiveType)
+                ])
+        }
+    }
+
     struct Edit {
+        var hiddenRooms: Set<String> = []
+        var highlight: Placement.Selection?
+        var translucent: Set<Placement.Selection> = []
         var hiddenLayers: Set<String> = []
         var offsets: [Placement.Selection: SIMD3<Float>] = [:]
     }
 
+    // Ghosting is a uniform tint, not authored glass. OPAQUE may have
+    // arbitrary alpha in every channel, including texture and vertex color.
+    static func ghost(_ material: PBRMaterial) -> PBRMaterial {
+        var uniforms = material.uniforms
+        if uniforms.alphaMode == .opaque {
+            uniforms.baseColor.enabled = 0
+            uniforms.baseColorFactor.w = 0.35
+        } else {
+            uniforms.baseColorFactor.w *= 0.35
+        }
+        uniforms.alphaMode = .blend
+        return material.with(uniforms: uniforms)
+    }
+
+    private struct Variant: Hashable {
+        let source: ObjectIdentifier
+        let highlight, translucent: Bool
+    }
+
+    // Retain at most one expanded graph mesh per primitive, only while used.
+    private var expanded: [PBRModel.Primitive.Key: MetalMesh] = [:]
+
     struct Snapshot {
+        var expanded: [PBRModel.Primitive.Key: MetalMesh] = [:]
         var children: [SceneGraph.Node] = []
         var picking: [SceneGraph.Node.ID: Placement] = [:]
     }
 
     func prepare(_ edit: Edit, floor: Building.Floor?) throws -> Snapshot {
         var result = Snapshot()
+        var variants: [Variant: PBRMaterial] = [:]
         var sectionOrder = order + 1
         var sectionVertices = 0
         var pose = original.restPose
@@ -93,6 +124,7 @@ final class StageContents {
             guard let handle = handles[item.nodeIndex], let mesh = graphMeshes[item.primitive.key],
                   pose.isVisible(item.nodeIndex) else { continue }
             if let layers = handle.object?.layers, !edit.hiddenLayers.isDisjoint(with: layers) { continue }
+            if let rooms = handle.object?.rooms, !edit.hiddenRooms.isDisjoint(with: rooms) { continue }
             let matrix = pose.worldMatrices[item.nodeIndex] * item.instanceMatrix
             var section: MetalMesh?
             if let floor, let y = floor.cutY {
@@ -108,16 +140,50 @@ final class StageContents {
                     }
                 }
             }
+            var finish = item.material
+            var surfaceMesh = mesh
+            if let key = handle.selection, edit.highlight == key || edit.translucent.contains(key) {
+                let variant = Variant(source: ObjectIdentifier(finish), highlight: edit.highlight == key,
+                                      translucent: edit.translucent.contains(key))
+                if let cached = variants[variant] {
+                    finish = cached
+                } else {
+                    var uniforms = finish.uniforms
+                    if variant.highlight {
+                        // Unlit surfaces ignore emission. Supply a visible base
+                        // tint as well, independent of authored emissive maps.
+                        uniforms.baseColorFactor.x = 1
+                        uniforms.baseColorFactor.y = 0.42
+                        uniforms.baseColorFactor.z = 0.05
+                        uniforms.emissiveFactor = [0.3, 0.13, 0]
+                        uniforms.emissiveStrength = 1
+                        uniforms.emissive.enabled = 0
+                        if uniforms.alphaMode == .opaque { uniforms.baseColor.enabled = 0 }
+                    }
+                    finish = finish.with(uniforms: uniforms)
+                    if variant.translucent { finish = Self.ghost(finish) }
+                    variants[variant] = finish
+                }
+                if section == nil && finish.isBlended && !item.material.isBlended {
+                    let id = item.primitive.key
+                    surfaceMesh = result.expanded[id] ?? expanded[id] ?? Self.graphMesh(item.primitive, full: true)
+                    result.expanded[id] = surfaceMesh
+                }
+            }
             let node = SceneGraph.Node(transform: .init(storing: matrix))
             #if MAQUETTE_PROFILE
             precondition(mesh.bounds == item.primitive.bounds)
             #endif
-            let material = PBRSceneMaterial(item.material)
-            if item.material.isBlended || section != nil {
+            let material = PBRSceneMaterial(finish)
+            if finish.isBlended || section != nil {
                 // One global glass list at zero. Crossings alone use the
                 // ordinary graph renderer; no second copy in the stage draw.
-                node.content = .mesh(section ?? mesh, material: material)
-                if let section, !item.material.isBlended {
+                var drawMesh = section ?? surfaceMesh
+                if finish.isBlended, item.material.uniforms.alphaMode == .opaque {
+                    drawMesh.vertexDescriptor.attributes.removeAll { $0.semantic == .color(0) }
+                }
+                node.content = .mesh(drawMesh, material: material)
+                if let section, !finish.isBlended {
                     if sectionVertices + section.vertexCount > BuildingScene.vertexBudget {
                         sectionOrder += 1
                         sectionVertices = 0
@@ -131,7 +197,7 @@ final class StageContents {
                 node.renderingOrder = order
                 if !opaque.isEmpty { node.categoryBitMask = 2 }
                 opaque.append((node, mesh, material))
-                builder.addInstance(item.primitive, material: item.material, node: item.nodeIndex,
+                builder.addInstance(item.primitive, material: finish, node: item.nodeIndex,
                                     instanceMatrix: item.instanceMatrix)
             }
             result.children.append(node)
@@ -140,6 +206,7 @@ final class StageContents {
         if !opaque.isEmpty {
             let unchanged = opaque.count == original.opaqueInstances.count
                 && original.blendedInstances.isEmpty && edit.offsets.isEmpty
+                && edit.highlight == nil && edit.translucent.isEmpty
             let model = unchanged ? original : try builder.build()
             let resident = ResidentStage(model: model, order: order)
             for (node, mesh, material) in opaque {
@@ -153,5 +220,6 @@ final class StageContents {
         root.removeAllChildren()
         for node in snapshot.children { root.addChild(node) }
         picking = snapshot.picking
+        expanded = snapshot.expanded
     }
 }

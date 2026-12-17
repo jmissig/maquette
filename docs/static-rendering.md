@@ -1,10 +1,63 @@
 # Static rendering for Pocket Maquette
 
-**Plan, not shipped.** Starting point: Maquette `2a1ea86`, SceneSprockets `21adc347`.
+**Implemented locally; hardware acceptance pending.** Starting point: Maquette `2a1ea86`, SceneSprockets `21adc347`.
 
 Keep SceneSprockets and its physically based materials. **Use the graph to describe what can change; draw the static world from persistent GPU resources.** A camera turn should change the view, visibility and glass ordering, not reconstruct the relationships between rooms, furniture and materials.
 
-## What changes
+## Local rollout results
+
+The main path now keeps imported geometry. A small graph proxy per placement supplies
+bounds, picking, statistics and shadow casters. Motion filters out all but one owner per
+resident order before expensive entry work; the framework still scans category bits.
+All eligible opaque/masked draws use the same stage renderer in live and offscreen
+views. Mixed stages build instance lists over existing buffers, not new vertex arrays.
+Glass stays in a single sorted graph pass. Untagged unsupported content (including
+1812 transmission) still uses the original graph importer. Keep its splitting and
+glass-cache safeguards until the pinned dependencies no longer need them.
+
+Stage edits are transactional and rebuild placement lists for affected stages only.
+They retain flattened world transforms, not an editable rig. Floor crossings alone
+need new clipped vertices. A graph hit resolves to the selection independently of
+the camera mask. See the [object contract](export.md#optional-static-object-metadata).
+Loading an interior is an explicit session operation, not a change to opening stages.
+The room controls, production metadata and touch selection UX are separate work.
+
+On Saga’s M4 Pro the matched full-site motion run went from about 39–40 / 34 ms
+(wide / close) to about 34 / 28.5 ms. Final three runs: 41.73 / 29.79, 33.74 / 28.43,
+33.97 / 28.50 ms (first wide run was slower after the rebuild; not discarded).
+Framework update dropped from ~11–12 ms to ~6 / 5 ms on the latter two runs. GPU remains ~26 / 22 ms. Metal allocation during repeated full
+turns was stable around 1,597 MiB. One opening render peaked near 3.46 GB,
+but the repeated forced redraw benchmark peaked near **4.3 GB**, higher than
+the original ~3.7 GB. Do not infer a mobile memory pass. Continuous stationary
+redraws cost ~150 ms each; the live view now pauses after settling instead.
+In isolated stage-omission runs, plants accounted for ~12 ms of wide GPU time
+and little close up; removing shared geometry reduced close GPU time by ~14 ms.
+These are directional probes, not proposals to remove artwork or additive costs.
+
+All 7,746,911 triangles return after Roof → Loft → 1 → G → Roof. Against the
+saved opening, corner and site views, fewer than 0.01% of pixels changed per
+frame; four elevations matched exactly. Two cut views differed (largest: 1,960
+of 3,686,400 pixels). Draw ordering and batching changed, including the handling
+of coplanar surfaces and crossing geometry. The differences are consistent with
+edge/depth ties, not proof of identical material output. Recheck seams on device.
+
+### Upstream texture lifetime (not fixed in normal builds)
+
+SceneSprockets `21adc347`, `GLTFMaterialResource.swift` in `GLTFTextureCache.preload`,
+initializes an unsafe buffer of optional texture results and deallocates its storage
+without deinitializing the elements. The imported shared texture survives while the
+stage, vertex buffer and material all deallocate. No rendering is needed to reproduce.
+
+In one Mac process alternating 636 / 1812 four times via `--check-reopen`, post-close
+Metal allocation climbed from 492 MB to 1,735 MB. The [one-line patch](../Tools/Upstream/release-texture-results.patch)
+was tested with an isolated compiler file overlay against the identical source revision:
+the texture probe cleared, rendered close-to-close Metal allocation stayed near 77 MB,
+and load-only Metal allocation settled near 5 MB. Process footprint is a separate
+measurement; it still rose before levelling near 1.47 GB in the rendered run.
+The patch is for upstream review, not an automatic modification of a SwiftPM checkout.
+Re-run both modes when updating the dependency. No fork or project build override.
+
+## Original migration rationale
 
 [BuildingLoader](../Maquette/BuildingLoader.swift) already produces a `GLTFAsset` with an immutable, instanced `PBRModel`. [BuildingScene](../Maquette/BuildingScene.swift) converts it back into mesh nodes through `ModelFile.load`. The scene material renderer then packs geometry into cached PBR models. [PlantBatch](../Maquette/PlantBatch.swift) fixes repeated packing within vegetation but still starts from those converted meshes.
 

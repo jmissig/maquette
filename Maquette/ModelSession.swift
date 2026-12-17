@@ -10,6 +10,70 @@ import Observation
     private(set) var failure: String?
     private(set) var groundTime: Duration?
     private(set) var totalTime: Duration?
+    private var deferredInterior: Building.Stage?
+    private var interiorLoad: Task<Void, Never>?
+    private var requestID: UUID?
+    private var waiters: [UUID: CheckedContinuation<Void, Error>] = [:]
+
+    #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
+    var holdInteriorForTest = false
+    var waiterCount: Int { waiters.count }
+    private(set) var importCount = 0
+    #endif
+
+    // One session-owned import. A caller cancels only its own wait. The last
+    // departure cancels the import; an old completion cannot finish a retry.
+    func loadInterior() async throws {
+        try Task.checkCancellation()
+        guard let stage = deferredInterior, let scene else { return }
+        let token = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                waiters[token] = continuation
+                guard interiorLoad == nil else { return }
+                requestID = token
+                interiorLoad = Task { [url] in
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
+                        importCount += 1
+                        while holdInteriorForTest { try await Task.sleep(for: .milliseconds(2)) }
+                        #endif
+                        let asset = try await BuildingLoader.asset(stage, at: url)
+                        try Task.checkCancellation()
+                        guard requestID == token else { return }
+                        try autoreleasepool { try scene.attach(asset, stage: stage) }
+                        deferredInterior = nil
+                        finish(.success(()))
+                    } catch {
+                        if requestID == token { finish(.failure(error)) }
+                    }
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.cancelWaiter(token) }
+        }
+        try Task.checkCancellation()
+    }
+
+    private func cancelWaiter(_ token: UUID) {
+        guard let waiter = waiters.removeValue(forKey: token) else { return }
+        waiter.resume(throwing: CancellationError())
+        if waiters.isEmpty {
+            requestID = nil
+            interiorLoad?.cancel()
+            interiorLoad = nil
+        }
+    }
+
+    private func finish(_ result: Result<Void, Error>) {
+        let pending = waiters
+        waiters.removeAll()
+        requestID = nil
+        interiorLoad = nil
+        for waiter in pending.values { waiter.resume(with: result) }
+    }
 
     init(_ url: URL) { self.url = url }
 
@@ -58,6 +122,7 @@ import Observation
             if scene == nil { scene = model }
             try afterStage?(stage, model)
         }
+        deferredInterior = manifest.stages.first { $0.id == "interior" }
         totalTime = .now - start
         status = nil
     }
