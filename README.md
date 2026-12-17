@@ -86,6 +86,22 @@ prefix a command with `MAQUETTE_HALF=1` (half each dimension) or
 `MAQUETTE_SAMPLES=1`, `2` or `4` (unsupported values use the scene default).
 Check the reported size and sample count; do not use those overrides for the WebGL comparison.
 
+To isolate [prepared PBR draws](docs/static-rendering.md#prepared-motion-draws),
+keep matte shading on and compare these runs sequentially. The first uses
+the original per-frame PBR renderer for non-matte draws. The second fails if
+no prepared PBR pass completed on the GPU. Use a mixed full-site document, not
+a small fixture without a matte stage. Repeat in `spin` mode to test culling.
+
+```sh
+MAQUETTE_FRAME_BATCHES=1 "$app" --profile-model "$MODEL" motion
+MAQUETTE_REQUIRE_PBR=1 MAQUETTE_REQUIRE_MATTE=1 MAQUETTE_REQUIRE_CACHE=1 "$app" --profile-model "$MODEL" motion
+```
+
+For the complete change (including matte resource binding), compare moving
+`--render-site`, `--render-orbit` and close `--render-model` against saved
+captures from before the change, not just the PBR switch. Check a stationary
+view separately. Keep all private captures outside the checkout.
+
 For [static daylight](docs/static-rendering.md#static-daylight-cache), use these paired runs
 sequentially on the same document. Use a new output prefix per run:
 

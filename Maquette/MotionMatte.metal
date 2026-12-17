@@ -14,17 +14,21 @@ struct Raster {
     float2 uv;
     half4 color;
     half3 normal;
+    uint material [[flat]];
 };
-struct Transform { float4x4 world; float3x3 normal; };
+struct Transform { float4x4 world; float3x3 normal; uint material; };
 struct Surface { float4 factor; float3x3 uv; float4 options; float4 emission; };
+struct Material { Surface surface; texture2d<half> albedo; sampler filtering; };
 }
 
 using namespace Matte;
 vertex Raster maquetteMatteVertex(Vertex in [[stage_in]], uint id [[instance_id]],
                                device const Transform *transforms [[buffer(1)]],
                                constant float4x4 &projection [[buffer(2)]],
-                               constant Surface &surface [[buffer(3)]]) {
+                               constant Material *materials [[buffer(3)]]) {
     Raster v;
+    v.material = transforms[id].material;
+    constant Surface &surface = materials[v.material].surface;
     v.position = projection * (transforms[id].world * float4(in.position, 1));
     float3 n = transforms[id].normal * in.normal;
     v.normal = half3(n * rsqrt(max(dot(n, n), 1e-20f)));
@@ -34,13 +38,13 @@ vertex Raster maquetteMatteVertex(Vertex in [[stage_in]], uint id [[instance_id]
 }
 
 fragment half4 maquetteMatteFragment(Raster in [[stage_in]], bool front [[front_facing]],
-                                    constant Surface &surface [[buffer(3)]],
+                                    constant Material *materials [[buffer(3)]],
                                     constant float4 &sun [[buffer(4)]],
-                                    constant float4 &radiance [[buffer(5)]],
-                                    texture2d<half> albedo [[texture(0)]],
-                                    sampler filtering [[sampler(0)]]) {
+                                    constant float4 &radiance [[buffer(5)]]) {
+    constant Material &material = materials[in.material];
+    constant Surface &surface = material.surface;
     half4 base = in.color;
-    if (surface.options.z > 0) base *= albedo.sample(filtering, in.uv);
+    if (surface.options.z > 0) base *= material.albedo.sample(material.filtering, in.uv);
     float coverage = 1;
     if (surface.options.x >= 0) {
         float a = base.a;

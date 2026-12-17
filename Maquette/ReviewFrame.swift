@@ -442,6 +442,11 @@ enum ReviewFrame {
         let stages = resident.compactMap { ($0.material as? ResidentSurface)?.stage }
         let orders = Set(stages.filter { $0.renderedMatte }.map(\.order))
         print("Stages with matte draws:", orders.count)
+        let prepared = Set(stages.filter { $0.completedPBR > 0 }.map(\.order))
+        print("Stages with completed static PBR draws:", prepared.sorted())
+        if ProcessInfo.processInfo.environment["MAQUETTE_REQUIRE_PBR"] == "1", prepared.isEmpty {
+            throw PackageIssue("No prepared PBR draw reached the GPU.")
+        }
         if ProcessInfo.processInfo.environment["MAQUETTE_REQUIRE_MATTE"] == "1", orders.isEmpty {
             throw PackageIssue("Expected motion shading, but no stage used it.")
         }

@@ -76,6 +76,36 @@ This improves motion by changing shading, **not** by reducing geometry,
 sample count or resolution. It is not identical-quality Safari parity, an
 improvement in peak memory, or a measurement of presented FPS.
 
+### Prepared motion draws
+
+A mixed stage keeps one matte argument buffer and one matte draw list per
+visible stage rather than a chain of bindings per finish. Each transform
+carries its material index. `MotionPBR` prepares the remaining eligible
+opaque and masked triangles with SceneSprockets’ PBR vertex and fragment
+shaders. Material records are shared by identity **and** normal/tangent
+availability. Draw rows retain the original base instance; the frame filters
+visible ranges and shifts the model by the camera origin. Only the motion
+pass uses this path. Stage replacement rebuilds the plan; glass, unsupported
+state and full quality stay on their existing paths.
+
+On package updates, check the shader entry points, `PBRViewUniforms`,
+instance layout, material table fields, vertex descriptor and mask state
+against `PBRRenderer` and `PBRMaterialTable`. Run the [profile checks](../README.md#profiling-the-renderer)
+to detect a silent fallback. Keep direct draw encoding: caching indirect
+commands regressed the test when visibility changed during orbit.
+
+636 on M4 Pro at 2560 × 1440 and 4× MSAA, Release, wide / close:
+
+- Baseline `dae3cf3`: 16.53 / 17.82 ms synchronous frame medians.
+- Prepared draws: 12.34 / 14.22 and 12.04 / 13.83 ms. Summing median CPU
+  update, setup and encoding yields ~2.0–2.8 ms vs ~6.3–7.2 ms before.
+  Five PBR stages used 415 material records for 3,484 batches.
+- With only the PBR optimization switched off: 15.77 / 16.83 ms.
+- Full turns: 14.07 / 15.03 ms medians, 17.00 / 19.66 ms p95 on the first
+  pair. Measure presented frames on devices; offscreen timings are not FPS.
+- Three moving PNGs matched the baseline byte for byte and the stationary
+  opening matched pixel for pixel. This is not a memory optimization.
+
 ### Static daylight cache
 
 The default single directional shadow projection fits the visible scene bounds,

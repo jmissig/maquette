@@ -35,6 +35,7 @@ nonisolated final class ResidentStage {
     #if MAQUETTE_PROFILE
     // Read on the profiling thread only after synchronous frame completion.
     private let usedMatte = Mutex(false)
+    var completedPBR: Int { motion?.completedPBR ?? 0 }
     var renderedMatte: Bool { usedMatte.withLock { $0 } }
     #endif
     let model: PBRModel
@@ -79,7 +80,7 @@ nonisolated final class ResidentStage {
             light.ambientOcclusion = nil
         }
         if context.categoryBitMask == Self.motionMask, !context.outputIsLinear, context.shadow == nil,
-           let fast = motion?.draw(pose: pose, view: view, projection: context.projectionMatrix, lighting: light) {
+           let fast = motion?.draw(pose: pose, origin: origin, view: view, projection: context.projectionMatrix, lighting: light) {
             #if MAQUETTE_PROFILE
             usedMatte.withLock { $0 = true }
             #endif
