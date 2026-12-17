@@ -120,8 +120,16 @@ enum ReviewFrame {
             throw PackageIssue("View did not settle: \(scene.demand.frames) frames after \(before).")
         }
         let initial = try await settled(after: 0)
+        #if MAQUETTE_PROFILE
+        let beforeOrbit = scene.completedReplays
+        #endif
         scene.framing.orbit(yawBy: 0.25, tiltBy: 0)
         let rotated = try await settled(after: initial)
+        #if MAQUETTE_PROFILE
+        print("Shadow replays before/after orbit", beforeOrbit, scene.completedReplays)
+        if ProcessInfo.processInfo.environment["MAQUETTE_REQUIRE_CACHE"] == "1",
+           scene.completedReplays <= beforeOrbit { throw PackageIssue("Orbit didn't reuse the shadow map.") }
+        #endif
         window.setContentSize(CGSize(width: 660, height: 480))
         let resized = try await settled(after: rotated)
         print("Settled frame counts", initial, rotated, resized)
@@ -136,7 +144,7 @@ enum ReviewFrame {
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 if args[1] == "--check-reopen" {
@@ -160,10 +168,11 @@ enum ReviewFrame {
                                 try autoreleasepool {
                                     let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
                                                                          depthUsage: Shadows.requiredDepthUsage)
+                                    let lighting = scene.lightingFrame
                                     let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
                                         cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
-                                        renderers: scene.renderers, cameraOverride: scene.projection(for: scene.framing, in: size),
-                                        shadows: scene.activeShadows, sampleCount: samples(scene))
+                                        renderers: lighting.renderers, cameraOverride: scene.projection(for: scene.framing, in: size),
+                                        shadows: lighting.shadows, sampleCount: samples(scene))
                                     _ = try renderer.render(element)
                                 }
                             }
@@ -234,6 +243,10 @@ enum ReviewFrame {
                     try checkRoom(scene)
                     exit(0)
                 }
+                if args[1] == "--check-shadows" {
+                    try await checkShadows(scene, to: output)
+                    exit(0)
+                }
                 if args[1] == "--render-views" {
                     try views(scene, to: output)
                     exit(0)
@@ -251,6 +264,51 @@ enum ReviewFrame {
                 try render(scene, to: output)
                 exit(0)
             } catch { print(error); exit(1) }
+        }
+    }
+
+    private static func checkShadows(_ scene: BuildingScene, to output: URL) async throws {
+        #if MAQUETTE_PROFILE
+        let enabled = ProcessInfo.processInfo.environment["MAQUETTE_NO_CACHE"] != "1"
+        #else
+        let enabled = true
+        #endif
+        func capture(_ name: String, hit: Bool) async throws {
+            if hit && enabled {
+                for _ in 0..<100 where !scene.lightingFrame.reused {
+                    try await Task.sleep(for: .milliseconds(5))
+                }
+            }
+            let reused = scene.lightingFrame.reused
+            guard reused == (hit && enabled) else {
+                throw PackageIssue("Unexpected shadow reuse for \(name): \(reused).")
+            }
+            let url = output.appendingPathExtension(name + ".png")
+            try autoreleasepool { try render(scene, to: url) }
+            print(name, reused ? "cached" : "fresh")
+        }
+        try await capture("opening", hit: false)
+        try await capture("same", hit: true)
+        move(&scene.framing)
+        try await capture("orbit", hit: true)
+        scene.framing.magnify(2)
+        try await capture("zoom", hit: true)
+        scene.setSun(direction: [4, 3, -1])
+        try await capture("sun", hit: false)
+        try await capture("relit", hit: true)
+        if scene.contents.values.contains(where: { stage in
+            stage.handles.values.contains { $0.selection == .object("chair-a") }
+        }) {
+            var edit = StageContents.Edit()
+            edit.offsets = [.object("chair-a"): [0, 0, 3]]
+            try scene.apply(edit)
+            try await capture("edited", hit: false)
+            try await capture("moved", hit: true)
+        }
+        if let floor = scene.floors.last, floor != scene.selectedFloor {
+            scene.selectFloor(floor)
+            try await capture("floor", hit: false)
+            try await capture("cut", hit: true)
         }
     }
 
@@ -304,7 +362,9 @@ enum ReviewFrame {
         }
         let paths = [("start", 1.5), ("wide", 1.5), ("close", 6.0),
                      ("reset", 1.5), ("repeat", 6.0), ("idle", 1.5)]
+        let requireCache = ProcessInfo.processInfo.environment["MAQUETTE_REQUIRE_CACHE"] == "1"
         for (phase, zoom) in paths {
+            var reused = 0
             var camera = scene.initialCamera
             camera.reframe(from: center, to: center, factor: zoom, in: size)
             var gpu: [Double] = []
@@ -322,9 +382,11 @@ enum ReviewFrame {
             }
             for index in 0..<steps {
                 if moving { scene.cameraMoved() }
+                let lighting = scene.lightingFrame
+                if lighting.reused { reused += 1 }
                 guard (scene.graph.environment.ambientOcclusion == nil) == moving,
                       (scene.graph.environment.contactShadows == nil) == moving,
-                      (scene.activeShadows == nil) == moving else {
+                      (lighting.shadows == nil) == moving else {
                     throw PackageIssue("Lighting did not follow camera motion.")
                 }
                 let mask = scene.projection(for: camera, in: size).categoryBitMask
@@ -340,8 +402,8 @@ enum ReviewFrame {
                 let elapsed = try autoreleasepool {
                     let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
                         cameraMatrix: camera.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
-                        renderers: scene.renderers, cameraOverride: scene.projection(for: camera, in: size),
-                        shadows: scene.activeShadows, sampleCount: sampleCount)
+                        renderers: lighting.renderers, cameraOverride: scene.projection(for: camera, in: size),
+                        shadows: lighting.shadows, sampleCount: sampleCount)
                     let built = CACurrentMediaTime()
                     let frame = try renderer.render(element)
                     return (built - start, frame.gpuTime, frame.cpuPhaseTimings)
@@ -366,11 +428,17 @@ enum ReviewFrame {
                 let tail = Int(ceil(Double(values.count) * 0.95)) - 1
                 return [values[values.count / 2], values[tail]].map { String(($0 * 100).rounded() / 100) }.joined(separator: "/")
             }
+            print(phase, "cached shadows", reused, "of", steps)
+            if requireCache && (moving ? reused != 0 : reused < steps - 4) {
+                throw PackageIssue("Unexpected shadow cache behavior during \(phase).")
+            }
             print(phase, "median ms/p95", summary(wall), "gpu", summary(gpu),
                   "build", summary(build), "update", summary(update), "setup", summary(setup), "encode", summary(encode),
                   "MiB", (FrameMeter.footprint() ?? 0) >> 20, "Metal MiB", renderer.device.currentAllocatedSize >> 20)
         }
         #if MAQUETTE_PROFILE
+        print("Completed shadow replays:", scene.completedReplays)
+        if requireCache && scene.completedReplays == 0 { throw PackageIssue("No cached depth reached the GPU.") }
         let stages = resident.compactMap { ($0.material as? ResidentSurface)?.stage }
         let orders = Set(stages.filter { $0.renderedMatte }.map(\.order))
         print("Stages with matte draws:", orders.count)
@@ -390,10 +458,11 @@ enum ReviewFrame {
     private static func render(_ scene: BuildingScene, to output: URL) throws {
         let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
                                              depthUsage: Shadows.requiredDepthUsage)
+        let lighting = scene.lightingFrame
         let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
             cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
-            renderers: scene.renderers, cameraOverride: scene.projection(for: scene.framing, in: size),
-            shadows: scene.activeShadows, sampleCount: samples(scene))
+            renderers: lighting.renderers, cameraOverride: scene.projection(for: scene.framing, in: size),
+            shadows: lighting.shadows, sampleCount: samples(scene))
         let image = try renderer.render(element).cgImage
         let bitmap = NSBitmapImageRep(cgImage: image)
         guard let data = bitmap.representation(using: .png, properties: [:]) else {

@@ -76,6 +76,37 @@ This improves motion by changing shading, **not** by reducing geometry,
 sample count or resolution. It is not identical-quality Safari parity, an
 improvement in peak memory, or a measurement of presented FPS.
 
+### Static daylight cache
+
+The default single directional shadow projection fits the visible scene bounds,
+not the camera frustum. Keep the first successful depth array for this graph
+revision. On a hit, use SceneSprockets’ `ShadowCasterRenderer` hook to copy the
+already biased slice into the current submission with one full-screen triangle
+instead of drawing every caster. Both material families share the same map.
+The regular lighting, glass and contact-shadow passes still run. The saved
+2048² depth32 slice costs 16 MiB beyond the replay ring; the original and new
+rings can overlap temporarily while earlier frames retire.
+
+The cache is per scene. A structural or transform revision (including stage
+attachment, edits, section cuts, terrain visibility or moving the sun) drops
+the recording and the replay. Late GPU completions only reach their own
+recording. Camera poses are external overrides; movement skips shadows without
+evicting the map. Keep materials immutable and publish edits through the graph.
+If adding in-place opacity/texture edits, configurable depth bias, shadow size
+or other caster settings, include these changes in invalidation. Additional
+lights, explicit light shadow settings, skinning, morphs and LOD use fresh
+shadows. Recheck this contract when upgrading SceneSprockets.
+
+On Saga’s M4 Pro with 636 at 2560 × 1440 and 4× MSAA, a matched Release run
+after movement measured 148.63 → 91.31 ms median wall time per forced redraw.
+CPU update + setup + encoding fell from ~70 to ~19 ms. GPU time went from
+74.38 to 71.57 ms. All 24 post-motion draws reused depth; none of the moving
+frames did. This does not shorten the 240 ms settling delay or measure iPad FPS.
+Of 18 [paired captures](../README.md#profiling-the-renderer) on 636 and the room
+fixture, 16 matched pixel-for-pixel. The rotated and zoomed 636 views differed
+by at most 2 and 5 levels per RGB channel respectively. The engine recomputes
+camera-relative projection matrices, so don't assume exact equality after moving.
+
 ### Upstream texture lifetime (not fixed in normal builds)
 
 SceneSprockets `21adc347`, `GLTFMaterialResource.swift` in `GLTFTextureCache.preload`,

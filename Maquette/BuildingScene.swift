@@ -57,10 +57,12 @@ import simd
         return projection
     }
 
-    var activeShadows: Shadows? { moving ? nil : shadows }
+    var lightingFrame: StaticShadows.Frame { shadows.frame(graph: graph, moving: moving) }
     private(set) var moving = false
-    private let shadows = Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
-    let renderers: [any MaterialRenderer]
+    private let shadows: StaticShadows
+    #if MAQUETTE_PROFILE
+    var completedReplays: Int { shadows.completedReplays }
+    #endif
 
     let floors: [Building.Floor]
     private(set) var selectedFloor: Building.Floor?
@@ -121,7 +123,7 @@ import simd
         self.floors = floors
         selectedFloor = floors.first
         let pbr = PBRMaterialRenderer(environment: environment, environmentIntensity: 0.62)
-        renderers = [StablePBRRenderer(pbr), ResidentRenderer(lighting: pbr)]
+        shadows = StaticShadows(pbr: StablePBRRenderer(pbr), resident: ResidentRenderer(lighting: pbr))
         let pose = try opening.transform()
         let root = SceneGraph.Node(label: "Building")
         root.addChild(house)

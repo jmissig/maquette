@@ -28,11 +28,12 @@ struct ModelSurface: View {
                 let inputs = Inputs(revision: scene.revision, size: proxy.size,
                                     camera: scene.framing.viewMatrix(in: proxy.size, look: gyro.rotation),
                                     zoom: scene.framing.zoom, mode: scene.framing.mode, phase: phase)
-                SceneView(scene.graph, pointOfView: scene.camera, renderers: scene.renderers)
+                let lighting = scene.lightingFrame
+                SceneView(scene.graph, pointOfView: scene.camera, renderers: lighting.renderers)
                     .sceneCamera(matrix: .constant(inputs.camera),
                                  override: scene.projection(for: scene.framing, in: proxy.size))
                     .sceneDelegate(scene.demand)
-                    .sceneShadows(scene.activeShadows)
+                    .sceneShadows(lighting.shadows)
                     .sceneAntialiasing(sampleCount: scene.sampleCount)
                     .onSceneFrameTimingChange(id: showDebug) { timing in
                         #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)

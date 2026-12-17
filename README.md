@@ -86,6 +86,21 @@ prefix a command with `MAQUETTE_HALF=1` (half each dimension) or
 `MAQUETTE_SAMPLES=1`, `2` or `4` (unsupported values use the scene default).
 Check the reported size and sample count; do not use those overrides for the WebGL comparison.
 
+For [static daylight](docs/static-rendering.md#static-daylight-cache), use these paired runs
+sequentially on the same document. Use a new output prefix per run:
+
+```sh
+MAQUETTE_NO_CACHE=1 "$app" --profile-model "$MODEL" motion
+MAQUETTE_REQUIRE_CACHE=1 "$app" --profile-model "$MODEL" motion
+MAQUETTE_NO_CACHE=1 "$app" --check-shadows "$MODEL" "$work/reference"
+"$app" --check-shadows "$MODEL" "$work/cache"
+```
+
+Compare the `start` and `idle` medians, not motion FPS. Check completed GPU replays
+as well as scheduled hits. Compare matching opening, orbit, zoom, sun and floor PNGs.
+Repeat with the room fixture to exercise a chair move. Prefix the window test below
+with `MAQUETTE_REQUIRE_CACHE=1` to verify actual GPU replay after orbit.
+
 Additional Mac checks (same profiling build; do not run concurrently with timings):
 
 - `"$app" --check-reopen "$MODEL" "$OTHER_MODEL"` alternates two packages four times, checks scene deallocation, and prints post-close footprint, Metal allocation and weak resource probes. Prefix with `MAQUETTE_LOAD_ONLY=1` to isolate importing from drawing. Weak probes sample the shared stage; false can also mean no eligible shared stage. A successful exit checks scene lifetime, **not** absence of retained GPU resources.
