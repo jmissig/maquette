@@ -1,8 +1,32 @@
+import CoreGraphics
 import Foundation
 import simd
 
+nonisolated enum Elevation: String, CaseIterable {
+    case overhead = "Overhead", front = "Front", right = "Right", back = "Back", left = "Left"
+
+    var axes: simd_float3x3 {
+        let x = SIMD3<Float>(1, 0, 0), y = SIMD3<Float>(0, 1, 0), z = SIMD3<Float>(0, 0, 1)
+        switch self {
+        case .overhead: return .init(x, -z, y)
+        case .front: return .init(x, y, z)
+        case .right: return .init(-z, y, x)
+        case .back: return .init(-x, y, -z)
+        case .left: return .init(z, y, -x)
+        }
+    }
+}
+
+nonisolated enum CameraMode: Equatable {
+    case iso, elevation(Elevation), perspective, gyro
+    var flat: Bool { if case .elevation = self { true } else { false } }
+    var hasDepth: Bool { self == .perspective || self == .gyro }
+}
+
 /// Points are measured from the top left. Camera-local up is positive Y.
 nonisolated struct OrbitCamera {
+    var mode: CameraMode = .iso
+    private let frontRotation: simd_float3x3
     private let opening: simd_float4x4
     private let width: Float
     private let height: Float
@@ -15,7 +39,8 @@ nonisolated struct OrbitCamera {
     private(set) var zoom: Float = 1
     static let zoomRange: ClosedRange<Float> = 0.5...8
 
-    init(opening: simd_float4x4, width: Float, height: Float, buildingCenter: SIMD3<Float>) {
+    init(opening: simd_float4x4, width: Float, height: Float, buildingCenter: SIMD3<Float>, frontYaw: Float = 0) {
+        frontRotation = .init(simd_quatf(angle: frontYaw * (.pi / 180), axis: [0, 1, 0]))
         self.opening = opening
         self.width = width
         self.height = height
@@ -38,6 +63,12 @@ nonisolated struct OrbitCamera {
     var isAtOpening: Bool { yaw == 0 && tilt == 0 && offset == .zero && zoom == 1 }
 
     var matrix: simd_float4x4 {
+        if case let .elevation(face) = mode {
+            let basis = frontRotation * face.axes
+            let eye = target + basis.columns.2 * max(distance, width, height)
+            return .init(SIMD4(basis.columns.0, 0), SIMD4(basis.columns.1, 0),
+                         SIMD4(basis.columns.2, 0), SIMD4(eye, 1))
+        }
         if yaw == 0 && tilt == 0 && offset == .zero { return opening }
         let turn = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: -tilt, axis: pitchAxis)
         let back = turn.act(opening.columns.2.xyz)
@@ -47,11 +78,24 @@ nonisolated struct OrbitCamera {
                              SIMD4(back, 0), SIMD4(eye, 1))
     }
 
+    private var target: SIMD3<Float> {
+        opening.columns.3.xyz + offset - opening.columns.2.xyz * distance
+    }
+
+    // Match the orthographic span at the pivot plane with a 60° vertical field of view.
+    func viewMatrix(in size: CGSize, look: simd_quatf = .init(real: 1, imag: .zero)) -> simd_float4x4 {
+        var pose = matrix
+        guard mode.hasDepth else { return pose }
+        pose.columns.3 = SIMD4(target + pose.columns.2.xyz * (halfHeight(in: size) * sqrt(3)), 1)
+        return mode == .gyro ? pose * simd_float4x4(look) : pose
+    }
+
     func halfHeight(in size: CGSize) -> Float {
         max(height, width * Float(size.height / size.width)) / (2 * zoom)
     }
 
     mutating func orbit(yawBy heading: Float, tiltBy pitch: Float) {
+        guard !mode.flat else { return }
         yaw = (yaw + heading).remainder(dividingBy: 2 * .pi)
         // Include a low authored angle so the first horizontal gesture never snaps.
         tilt = min(.pi / 2 - elevation, max(min(0, .pi / 36 - elevation), tilt + pitch))
@@ -59,6 +103,10 @@ nonisolated struct OrbitCamera {
 
     mutating func drag(_ delta: CGSize, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
+        if mode.flat {
+            reframe(from: .zero, to: CGPoint(x: delta.width, y: delta.height), factor: 1, in: size)
+            return
+        }
         orbit(yawBy: -.pi * Float(delta.width / size.width),
               tiltBy: .pi / 2 * Float(delta.height / size.height))
     }

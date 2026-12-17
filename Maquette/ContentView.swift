@@ -17,7 +17,7 @@ struct ContentView: View {
                 if let session, let scene = session.scene {
                     ModelSurface(scene: scene, session: session, showDebug: showDebug)
                         .id(session.id)
-                        .overlay(alignment: .bottom) { loadingStatus(session) }
+                        .overlay(alignment: .top) { loadingStatus(session) }
                 } else if let failure = session?.failure ?? pickerError {
                     ContentUnavailableView {
                         Label("Couldn’t Open Model", systemImage: "exclamationmark.triangle")
@@ -42,15 +42,36 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle(session?.url.deletingPathExtension().lastPathComponent ?? "Pocket Maquette")
+            .navigationTitle(session == nil ? "Pocket Maquette" : "")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 if let session {
-                    Button("Close Model", systemImage: "xmark") { close() }
-                    if session.failure == nil || session.scene != nil { openButton }
-                    Toggle("Debug Statistics", systemImage: "ladybug", isOn: $showDebug)
-                        .toggleStyle(.button)
-                        .help("Show or hide performance statistics")
-                        .keyboardShortcut("d", modifiers: [.command, .shift])
+                    ToolbarItem(placement: .navigation) {
+                        Button {
+                            close()
+                            choosing = true
+                        } label: {
+                            Label("Back to Documents", systemImage: "chevron.backward")
+                        }
+                        .help("Choose another document")
+                        .keyboardShortcut("o")
+                    }
+                    ToolbarItem(placement: .navigation) {
+                        Text(session.url.deletingPathExtension().lastPathComponent)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .primaryAction) {
+                        Toggle("Debug Statistics", systemImage: "ladybug", isOn: $showDebug)
+                            .toggleStyle(.button)
+                            .help("Show or hide performance statistics")
+                            .keyboardShortcut("d", modifiers: [.command, .shift])
+                    }
                 }
             }
         }

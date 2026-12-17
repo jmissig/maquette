@@ -17,6 +17,44 @@ def finish(name, color):
     return material
 
 
+def finishes(objects, spec):
+    names = {obj.name for obj in objects}
+    colors = {name: finish('Site | ' + name, rgb) for name, rgb in spec.get('colors', {}).items()}
+    # A single painted atlas can cover both paving and grass. Allow an explicit
+    # whole-mesh finish when a material name alone cannot distinguish them.
+    overrides = {}
+    for group in spec.get('surfaces', []):
+        material = finish('Site | ' + group['name'], group['color'])
+        for name in group['meshes']:
+            if name in overrides or name not in names:
+                raise ValueError('Unknown or repeated surface mesh: ' + name)
+            overrides[name] = material
+    return colors, overrides
+
+
+def dress(objects, spec):
+    """Change finishes on an authored site without cutting or re-triangulating it."""
+    colors, overrides = finishes(objects, spec)
+    result = []
+    for source in objects:
+        if source.modifiers or source.data.shape_keys or any(
+                slot.link != 'DATA' or not slot.material for slot in source.material_slots):
+            raise ValueError('Expected static terrain with mesh materials: ' + source.name)
+        obj = source.copy()
+        obj.data = source.data.copy()
+        if obj.data.validate():
+            print("Repaired temporary geometry:", source.name, flush=True)
+        slots = obj.data.materials
+        for i, mat in enumerate(source.data.materials):
+            slots[i] = overrides.get(source.name, colors.get(mat.name, mat))
+        if not slots and source.name in overrides:
+            slots.append(overrides[source.name])
+        bpy.context.scene.collection.objects.link(obj)
+        result.append(obj)
+    bpy.context.view_layer.update()
+    return result
+
+
 def cut(objects, spec):
     cx, cy = spec['center']
     half = spec['width'] / 2
@@ -27,16 +65,7 @@ def cut(objects, spec):
     center = Vector((cx, cy, 0))
     planes = [Vector((math.cos(theta + i * math.pi / 2), math.sin(theta + i * math.pi / 2), 0))
               for i in range(4)]
-    colors = {name: finish('Site | ' + name, rgb) for name, rgb in spec.get('colors', {}).items()}
-    # A single painted atlas can cover both paving and grass. Allow an explicit
-    # whole-mesh finish when a material name alone cannot distinguish them.
-    overrides = {}
-    for group in spec.get('surfaces', []):
-        material = finish('Site | ' + group['name'], group['color'])
-        for name in group['meshes']:
-            if name in overrides or name not in {obj.name for obj in objects}:
-                raise ValueError('Unknown or repeated surface mesh: ' + name)
-            overrides[name] = material
+    colors, overrides = finishes(objects, spec)
     wall = finish('Site | cut edge', spec['edgeColor'])
     result = []
     for source in objects:

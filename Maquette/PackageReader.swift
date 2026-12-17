@@ -10,10 +10,11 @@ nonisolated struct PackageIssue: LocalizedError {
 nonisolated struct Building: Decodable {
     nonisolated struct Opening: Decodable {
         let width, height: Float
+        let frontYaw: Float?
         let cameraToWorld: [[Float]]
 
         func transform() throws -> simd_float4x4 {
-            guard width > 0, height > 0, width.isFinite, height.isFinite,
+            guard (-360...360).contains(frontYaw ?? 0), width > 0, height > 0, width.isFinite, height.isFinite,
                   cameraToWorld.count == 4,
                   cameraToWorld.allSatisfy({ $0.count == 4 && $0.allSatisfy(\.isFinite) }),
                   cameraToWorld[3] == [0, 0, 0, 1] else {
@@ -33,6 +34,12 @@ nonisolated struct Building: Decodable {
         let meshNodes: Int
     }
 
+    nonisolated struct Floor: Decodable, Identifiable, Hashable {
+        let id, label: String
+        let cutY: Float?
+    }
+
+    let floors: [Floor]?
     let version: Int
     let opening: Opening
     let stages: [Stage]
@@ -48,6 +55,17 @@ nonisolated struct Building: Decodable {
         let building = try JSONDecoder().decode(Self.self, from: data)
         guard building.version == 1 else { throw PackageIssue("Unsupported Maquette version \(building.version).") }
         _ = try building.opening.transform()
+        if let floors = building.floors {
+            var ids = Set<String>()
+            for (index, floor) in floors.enumerated() {
+                guard !floor.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      !floor.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      ids.insert(floor.id).inserted,
+                      index == 0 ? floor.cutY == nil : floor.cutY?.isFinite == true else {
+                    throw PackageIssue("Expected unique floors, starting with an uncut view.")
+                }
+            }
+        }
         var seen = Set<String>()
         for stage in building.stages {
             guard ["ground", "exterior", "shared", "interior"].contains(stage.id),

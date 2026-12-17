@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "camera": {"eye": [8, -10, 7], "target": [0, 0, 0], "width": 16, "height": 10},
+  "building": {"shared": ["Collection"]},
+  "ground": {
+    "meshes": ["Slope"],
+    "finishes": {"colors": {"Meadow": [0.46, 0.415, 0.255]}}
+  },
+  "frontYaw": 30,
+  "floors": [{"id": "roof", "label": "Roof"}, {"id": "entry", "label": "G", "cutY": 0.5}]
+}

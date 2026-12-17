@@ -57,6 +57,34 @@ struct CameraChecks {
         camera = initial
         camera.drag(.init(width: 1, height: 1), in: .zero)
         precondition(camera.matrix == opening && camera.isAtOpening)
-        print("Camera checks passed: framing, pivot, drag, pinch + pan, limits and full turn")
+        let prior = camera.matrix
+        for face in Elevation.allCases {
+            camera.mode = .elevation(face)
+            let matrix = camera.matrix
+            precondition(abs(simd_determinant(matrix) - 1) < 0.0001)
+            precondition(simd_distance(project(center, camera, wide), [400, 200]) < 0.001)
+            let before = camera
+            camera.drag(.init(width: 20, height: 5), in: wide)
+            precondition(camera.matrix.columns.2 == matrix.columns.2)
+            precondition(simd_distance(project(center, camera, wide), [420, 205]) < 0.001)
+            camera = before
+        }
+        camera.mode = .iso
+        precondition(camera.matrix == prior)
+        var angled = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center, frontYaw: 90)
+        angled.mode = .elevation(.front)
+        precondition(simd_distance(angled.matrix.columns.2, [1,0,0,0]) < 0.0001)
+        for size in [wide, tall] {
+            camera.mode = .perspective
+            let pose = camera.viewMatrix(in: size)
+            let eyeSpace = pose.inverse * SIMD4(center, 1)
+            precondition(abs(-eyeSpace.z / sqrt(3) - camera.halfHeight(in: size)) < 0.001)
+            camera.mode = .gyro
+            precondition(camera.viewMatrix(in: size) == pose)
+            let look = simd_quatf(angle: 0.35, axis: [0,1,0])
+            let turned = camera.viewMatrix(in: size, look: look)
+            precondition(turned.columns.3 == pose.columns.3 && turned.columns.2 != pose.columns.2)
+        }
+        print("Camera checks passed: elevations, perspective, motion, framing, pivot, drag, pinch + pan, limits and full turn")
     }
 }

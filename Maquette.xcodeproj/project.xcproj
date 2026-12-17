@@ -56,6 +56,8 @@
         "INFOPLIST_FILE": "DocumentTypes.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Maquette",
         "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
+        "INFOPLIST_KEY_NSMotionUsageDescription[sdk=iphoneos*]": "Look around the model by moving your device in Gyro mode.",
+        "INFOPLIST_KEY_NSMotionUsageDescription[sdk=iphonesimulator*]": "Look around the model by moving your device in Gyro mode.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
@@ -91,7 +93,7 @@
   ],
   "build-settings": {
     "CURRENT_PROJECT_VERSION": "1",
-    "MARKETING_VERSION": "0.1",
+    "MARKETING_VERSION": "0.2",
     "ALWAYS_SEARCH_USER_PATHS": "NO",
     "ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS": "YES",
     "CLANG_ANALYZER_NONNULL": "YES",

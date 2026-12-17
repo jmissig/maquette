@@ -15,17 +15,41 @@ import simd
     let camera: SceneGraph.Node
     private let house = SceneGraph.Node(label: "House")
     private(set) var initialCamera: OrbitCamera
-    var framing: OrbitCamera
+    private var terrain: SceneGraph.Node?
+    var framing: OrbitCamera {
+        didSet {
+            if oldValue.mode.flat != framing.mode.flat { updateTerrain() }
+        }
+    }
+
+    // The display base and uphill grade can completely obscure an elevation
+    // or a below-grade room. Leave them out of architectural drawings.
+    private func updateTerrain() {
+        terrain?.isVisible = !framing.mode.flat && selectedFloor?.cutY == nil
+    }
     let shadows = Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
     let renderer: StablePBRRenderer
 
-    init(_ opening: Building.Opening, environment: LightingEnvironment) throws {
+    let floors: [Building.Floor]
+    private(set) var selectedFloor: Building.Floor?
+    private let section = FloorSection()
+
+    func selectFloor(_ floor: Building.Floor) {
+        guard floor != selectedFloor, floors.contains(floor) else { return }
+        section.apply(cutY: floor.cutY, to: house)
+        selectedFloor = floor
+        updateTerrain()
+    }
+
+    init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor]) throws {
+        self.floors = floors
+        selectedFloor = floors.first
         renderer = StablePBRRenderer(PBRMaterialRenderer(environment: environment, environmentIntensity: 0.62))
         let pose = try opening.transform()
         let root = SceneGraph.Node(label: "Building")
         root.addChild(house)
         let initial = OrbitCamera(opening: pose, width: opening.width, height: opening.height,
-                                  buildingCenter: .zero)
+                                  buildingCenter: .zero, frontYaw: opening.frontYaw ?? 0)
         initialCamera = initial
         framing = initial
         camera = .camera(.orthographic(halfHeight: opening.height / 2),
@@ -89,6 +113,10 @@ import simd
         let node = try ModelFile.load(asset).node
         boundPackingScratch(in: node)
         (ground ? graph.root : house).addChild(node)
+        if ground {
+            terrain = node
+            updateTerrain()
+        }
         if let bounds = (ground ? node : house).subtreeBounds {
             let center = (bounds.min + bounds.max) / 2
             initialCamera.refinePivot(center: center)

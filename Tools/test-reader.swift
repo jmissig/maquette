@@ -11,11 +11,13 @@ struct ReaderChecks {
         let stage: [String: Any] = [
             "id": "shared", "file": "shared.glb", "meshNodes": 1, "sha256": String(repeating: "0", count: 64)
         ]
-        func read(version: Int = 1, pose: [[Int]] = camera, stages: [[String: Any]] = [stage]) throws -> Building {
-            let manifest: [String: Any] = [
+        func read(version: Int = 1, pose: [[Int]] = camera, stages: [[String: Any]] = [stage],
+                  floors: [[String: Any]]? = nil) throws -> Building {
+            var manifest: [String: Any] = [
                 "version": version, "opening": ["width": 4, "height": 3, "cameraToWorld": pose] as [String: Any],
                 "stages": stages
             ]
+            manifest["floors"] = floors
             try JSONSerialization.data(withJSONObject: manifest).write(to: root.appendingPathComponent("manifest.json"))
             return try Building.read(from: root)
         }
@@ -41,6 +43,17 @@ struct ReaderChecks {
         reject("standalone terrain", try read(stages: [ground]))
         reject("duplicate ground", try read(stages: [ground, ground, stage]))
         let model = try read()
+        precondition(model.floors == nil)
+        let top = ["id": "roof", "label": "Roof"]
+        let cabin = try read(floors: [top, ["id": "loft", "label": "Loft", "cutY": 6.988],
+                                      ["id": "one", "label": "1", "cutY": 4.194],
+                                      ["id": "ground", "label": "G", "cutY": 1.4]])
+        precondition(cabin.floors?.map(\.label) == ["Roof", "Loft", "1", "G"])
+        let other = try read(floors: [["id": "all", "label": "House"], ["id": "b", "label": "B", "cutY": -1]])
+        precondition(other.floors?.map(\.label) == ["House", "B"])
+        reject("duplicate floor", try read(floors: [top, ["id": "roof", "label": "L", "cutY": 2]]))
+        reject("missing cut", try read(floors: [top, ["id": "a", "label": "A"]]))
+        reject("no full model", try read(floors: [["id": "a", "label": "A", "cutY": 1]]))
         reject("version", try read(version: 2))
         reject("empty", try read(stages: []))
         reject("duplicate", try read(stages: [stage, stage]))

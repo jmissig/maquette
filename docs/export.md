@@ -33,6 +33,78 @@ swift run --package-path Tools/SceneCheck SceneCheck "$work/Study.maquette"/*.gl
 
 Review Blender warnings separately, particularly multiple source images feeding a sampler. The exporter neither saves Blender changes nor overwrites existing packages. A failed run can leave an incomplete directory. Use only trusted local candidates with SceneCheck; it is not a sandbox for arbitrary files.
 
+## Property recipes
+
+Keep a **private, versioned JSON recipe per composition** with the source handoff. The
+recipe is a build input, not the document manifest. The version numbers are independent.
+Use [the synthetic recipe](../Tools/fixture-recipe.json) as a runnable example:
+
+```sh
+"$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P Tools/fixture.py -P Tools/export.py -- "$work/Parcel.maquette" --recipe Tools/fixture-recipe.json
+python3 Tools/check.py "$work/Parcel.maquette"
+```
+
+For real data replace `-P Tools/fixture.py` with the registered .blend path and use the
+property's recipe. Don't mix `--recipe` with the individual camera/collection/metadata
+arguments. Run the same native checks as above.
+
+- Record the approved revision, coordinate controls, exact scene, references and local
+  corrections in the private handoff. Resolve authority per feature: measured registration,
+  designed changes, observed conditions and display treatments are distinct. Never combine
+  historical and current terrain, or infer approval from a newer modification date.
+- Optional `scene` is an assertion about the active Blender scene. Only that scene exports.
+  Use world metres regardless of display units; never recenter individual layers. Do not
+  assume a plan axis is geographic north or the vertical datum is sea level.
+- `camera`: an unshifted orthographic camera name, or a temporary orthographic frame
+  with `eye` and `target` in Blender XYZ and `width`, `height` in metres. A review
+  perspective or floor-plan close-up is not an opening view. Supply optional `frontYaw`
+  and `floors` in document coordinates as described below. Omit uncertain metadata.
+- `building`: assign exact top-level collection names to `exterior`, `shared`,
+  `interior` or the legacy `skin68` tag adapter. Only render-enabled mesh objects under
+  render-enabled collections participate. Reject duplicate ownership. Select approved
+  content explicitly: exclude alternatives, trial assemblies, evidence, lights and review
+  helpers. Non-mesh details (e.g. curves) require a reviewed conversion before inclusion.
+  Collection membership controls residency, **not** floor visibility. Preserve room,
+  category, assembly and part semantics in the source for future object-level removal;
+  don't use generated node names as IDs or copy arbitrary metadata into the package.
+- `ground`: optional local surface and display base together, not a required shape.
+  Keep approach and crossing roads with the surface. Leave neighborhood, distant
+  context and planting out of this stage. See below.
+
+### Replacing only the site
+
+When a registered alternative has the correct ground but a partial or outdated building,
+use only its ground. Supply a recipe with `version`, `camera`, optional `scene` and
+`ground`, but no building or document overrides:
+
+```sh
+"$BLENDER" -b --factory-startup --disable-autoexec "$SITE_SOURCE" --python-exit-code 1 \
+  -P Tools/export.py -- "$work/Local.maquette" --recipe "$SITE_RECIPE" --building-from "$BASE"
+python3 Tools/check.py "$work/Local.maquette"
+```
+
+The exporter checks the base package and matching camera pose **and** extents, replaces
+ground rather than stacking grades, and copies all other payloads with verified hashes.
+The original opening, front direction and floor list survive. Matching a camera is a
+guard, not proof of registration: compare common control points and contacts too.
+
+### Two different source patterns
+
+- **636:** read Shared Site Model → Revision recipe, Cutaway (including later shallow-base
+  and fitted-lid amendments) and Staged WebGL. The normal assembly supplies the building;
+  Below grade supplies the alternate clipped surface, roads, section and cobbles. Use the
+  actual 80 m radius rim and −19 m display base, not the old −40 m depth, a new square or
+  a second full terrain underneath. Audit paint for absent-house shadows and duplicate
+  approaches. Check granite chips at both decks and lid breakthrough independently.
+  Soil bands are illustrative, not measurements. Keep presentation adjustments private.
+- **1812:** start with Site Model → Source Index and the current site model's embedded
+  registration and landscape notes. Use the parcel and current no-pool infill, not the
+  historical terrain snapshot. Preserve the local datum and distinguish slab from finish.
+  Imperial display is not a conversion instruction. The first test uses six architectural
+  collections, one terrain mesh and a recipe camera, not the separate room review scenes.
+  It is a shell check, not an approved model, landscape or floor list.
+
 ## Optional ground
 
 Append `--ground Tools/fixture-ground.json` to the synthetic Blender command to exercise
@@ -40,16 +112,19 @@ a sloped surface, rotated cut and contrasting sides. Omit the flag to test the b
 For a real assembly, use a **private** JSON recipe in the same shape:
 
 - `meshes`: unique exact mesh object names in the registered assembly. Select the reviewed
-  full grade, including the proposed approach exactly once. Exclude alternate grades, duplicate
+  grade, including the proposed approach exactly once. Exclude alternate grades, duplicate
   roads, vegetation and scenery. Do not include these objects in building collections.
-- Optional `block`: clip static terrain copies to a square in Blender world XY. Specify
+- Prefer already authored extents. Optional `finishes` applies the `colors` and
+  `surfaces` rules below to temporary static mesh copies without cutting a new edge.
+  Mutually exclusive with `block`.
+- Optional study-only `block`: clip static terrain copies to a square in Blender world XY. Specify
   `center` [x, y], `width` and `bottom` in metres, and optional `rotation` in degrees
   counterclockwise from +X. `edgeColor` and optional `colors` (keyed by original material
   name) use linear RGB. For different surfaces sharing a single painted atlas, optional
   `surfaces` entries such as `{"name":"Paving","meshes":["Road"],"color":[0.2,0.2,0.2]}`
   override every material on the named meshes. Buried geometry below the base is trimmed.
   The sides are a display treatment, not a watertight solid.
-  Omit the block to keep the complete selection and its materials.
+  Omit both treatments to retain the authored geometry and materials.
 - Optional `diffusePaint`: exact exported names of emission-only landscape textures that
   should receive daylight as matte base color. Do not use on lights, materials replaced by
   the block, or paint containing baked shadows that would be lit twice.
@@ -64,6 +139,26 @@ artifacts; do not alter linked libraries or promote a comparison automatically.
 Read manifest.json last in the export process, first in the viewer. Geometry is metres, right-handed glTF Y-up, Blender (x,y,z) → (x,z,−y). opening.cameraToWorld is a row-major 4×4 matrix acting on column vectors, local forward −Z and up +Y. width and height give the orthographic frame in metres. Each stages entry has a unique id, file (id plus .glb), sha256 and meshNodes. Require at least one exterior or shared stage. Optional ground uses the same coordinates and never defines a separate camera fit. Include shared in both views; combine it with exterior outside or interior inside, not both alternatives together.
 
 Only render-enabled meshes from the requested collections participate. The current input adapter maps skin68 site/both/rooms to exterior/shared/interior; missing means both. This legacy tag is not a runtime requirement. Export no arbitrary custom properties. Before adding picking, explicitly whitelist stable authored IDs and semantic layers; neither Blender display names nor node order is a persistent ID. Before full document support add origin/north, bounds, revision, resource policy and required-stage semantics. Keep private paths out of public manifests.
+
+### Floors and elevations
+
+Optional manifest fields, shown as a fragment of v1 (other opening fields omitted):
+
+```json
+{
+  "opening": { "frontYaw": 30 },
+  "floors": [
+    { "id": "all", "label": "Roof" },
+    { "id": "upper", "label": "2", "cutY": 4.4 },
+    { "id": "main", "label": "1", "cutY": 1.4 }
+  ]
+}
+```
+
+Supply the array alone to Blender via `--floors /path/to/floors.json` and the optional angle via `--front-yaw 30`. Author these per document. The viewer follows array order, not numeric labels, and never infers floors from property names. Use unique nonblank IDs and short nonblank labels. First is the full model without a cut; subsequent entries need a finite absolute Y in metres. A useful initial cut is 1.4 m above the finished floor. Missing, empty or single-entry lists need no selector. The front is the direction from building toward viewer, in degrees around +Y from +Z toward +X (default 0, range −360…360). Overhead shows the front toward the bottom.
+
+This first section pass intersects static triangle meshes in the opening stages, interpolates vertex channels, removes terrain and restores original content on return. It neither caps cuts nor loads the separate room-only stage. Check transitions on hardware. For an offscreen review use `--render-views "$MODEL" "$work/check.png"` with the Mac review executable. Compare the iso and restored PNGs and inspect the four elevations, perspective and each overhead drawing.
+
 
 ## Evidence and remaining checks
 

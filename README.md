@@ -2,6 +2,12 @@
 
 A native architectural model viewer for iPad, iPhone and Mac. Open a [Maquette package](docs/export.md) to start at its authored view.
 
+## Exploring a document
+
+Use Back beside the document name to return to Files or Finder. At bottom left, choose Iso for the miniature, 2D for an overhead plan or a front, back, left or right elevation, or Perspective for depth. In 2D, drag to pan; the axes stay fixed. On a supported iPhone or iPad, Gyro starts from the perspective view and turns as you move the device. Select another mode to stop. Reset returns to the authored Iso camera without changing the floor.
+
+The bottom-right selector follows the [document’s floor list](docs/export.md#floors-and-elevations). Pick the first entry for the whole building. Choosing a lower floor cuts the visible building at its authored height without changing the view. Terrain is hidden for cuts and 2D drawings. Documents without multiple entries don’t show the selector.
+
 ## Camera controls
 
 - **iPad and iPhone:** drag one finger to turn and tilt the model. Slide two fingers to pan, pinch to zoom, or combine the two. The point between your fingers follows them.

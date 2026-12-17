@@ -8,6 +8,7 @@ Work in order within each dependency chain. Each **Review** asks Julian to judge
 
 ## 1. Next: reduce memory and verify interaction on devices
 
+- [ ] Review the document controls, 2D elevations, mode switching and floor stack on iPad and compact iPhone. Check the revised floor labels, front direction and cut heights on device. Measure floor-switch latency and memory; move expensive section preparation off the UI actor.
 - [ ] Recheck the iPhone 16 Pro exit during 636 loading. Get a matching crash or jetsam report before attributing it to memory. Measure peak footprint through the first fully shaded frame, not just model readiness.
 - [ ] Repeat the M4 iPad Pro TestFlight comparison with Debug Statistics: wide orbit, zoom into the glass, orbit again, reset, repeat, rest. Compare FPS, GPU time and app memory with the first recording (15–17 FPS wide, 5–8 close, 2,866 → 3,097 MB). Check for lighting pops or stalls when full quality returns. Repeat without screen recording.
 - [ ] Profile CPU encoding and memory remaining after the [Mac orbit checks](README.md#profiling-the-renderer). Investigate the dense finish meshes before reducing texture quality. Recheck the two PBR caching workarounds when updating SceneSprockets.
@@ -28,7 +29,7 @@ Work in order within each dependency chain. Each **Review** asks Julian to judge
 - [ ] Resolve external images relative to their payload. Check Meshopt support before requiring compression. Validate UV channel selection (including UV2 and invalid indices), vertex colors, normal maps, unlit/emissive surfaces, transparency, masked leaves, glass and clearcoat. Compare actual windows and foliage, not just successful imports. Fix producer errors upstream of the package.
 - [ ] Keep scene preparation off the UI actor where possible. Bound concurrent uploads, reuse textures and track ownership across stages. Apply current visibility before first draw. Fade arrivals, cancel stale work, keep useful partial scenes on failures and retry individual stages. Preserve temporary terrain edges until the surround replaces them.
 - [ ] Measure decoded and GPU memory, frame time and peak load on iPad and iPhone. Under pressure evict inactive detail before active rooms, restore the rim if needed, reduce future loads and allow re-entry. Verify one shared texture is released only after its last user. Don't infer resident cost from package size.
-- [ ] **Second property check:** identify the authoritative 1812 source and export a minimal package. Open both in succession without app changes. Check differing scale, orientation, missing optional stages and no leaked state. If sources aren't ready, use a second synthetic layout and keep real 1812 acceptance open.
+- [ ] **Second property check:** review the 1812 parcel and architectural shell, choose a whole-site camera, front direction and floors, and audit omissions (including curves and alternative assemblies). Open 1812 and 636 in succession on device. Check scale, orientation, missing optional stages and no leaked state.
 - [ ] **Review:** compare near/far detail and navigation on actual hardware. Choose device budgets and what to simplify on iPhone before processing every texture or property.
 
 ## 4. Named places and perspective
@@ -42,8 +43,9 @@ Work in order within each dependency chain. Each **Review** asks Julian to judge
 
 - [ ] **Decide with one room first:** which groups deserve manual toggles versus automatic visibility? Author stable layer membership, site/room variants, finished floor height, section height, grade surfaces, soil boundary, fill and occluder roles. Keep these rules independent of object names and projection.
 - [ ] Selecting a room changes camera immediately. Load interior on demand after core readiness, coalesce requests, show status/retry, and never let a late load override a newer selection. Keep scenery when returning outside; unload unused interiors after a grace period or on pressure.
+- [ ] Export floor membership and visibility by object from the authoring model. Hide whole objects such as roofs and upper-floor furniture before slicing geometry. Keep shared objects visible and cut only elements that cross the section plane, such as continuous walls.
 - [ ] Compose authored visibility, manual layers, site/room variants, full/shallow grade and seasonal flags. Generate the overhead room cut at the authored floor offset (reference: 1.4 m), cap exposed soil at the slice, preserve driveway fill and tie shadow fill to scenery. Restore full geometry on exit. Avoid clipping unrelated floors or losing required shadow casters.
-- [ ] Implement overhead room pan/zoom without rotation or floor drift; eye-height drag to look in place, pinch for framing and bounded flick inertia. Handle gesture handoff, cancellation and Reduce Motion. Match cut surfaces in drawing and picking. Cull only when safe.
+- [ ] Verify locked overhead pan/zoom with room views; eye-height drag to look in place, pinch for framing and bounded flick inertia. Handle gesture handoff, cancellation and Reduce Motion. Match cut surfaces in drawing and picking. Cull only when safe.
 - [ ] **Review:** enter the selected room, read its layout, switch to eye height, look through the window and return outside. Decide whether hidden geometry still casts shadows. Approve the section and layer recipe before authoring the remaining rooms on both properties.
 
 ## 6. Sun, seasons and snow
@@ -59,7 +61,7 @@ Can start after §3 once coordinates and material behavior are reliable. Recheck
 
 Can start after §4; complete indoor checks after §5.
 
-- [ ] Use Core Motion for a mutually exclusive device-look mode from the current perspective position, indoors and out. Anchor initial heading, handle north wrap, ignore roll, recenter and re-anchor on rotation/resume. Preserve the prior mode on denial, cancellation or unsupported devices. This is not AR.
+- [ ] Verify relative Core Motion indoors and out, including rotation/resume. Add roll stabilization and explicit recentering. Preserve the prior mode on denial, cancellation or unsupported devices. This is not AR.
 - [ ] Add heading-relative WASD and Game Controller sticks for movement and look/orbit, walk/flight toggle and trigger altitude. Normalize diagonals, apply dead zones, stop on disconnect/focus loss/location change and respect terrain limits.
 - [ ] **Review on hardware:** test both landscape orientations, motion comfort, controller directions, precision stops and returning to touch. Verify Mac keyboard, mouse and trackpad alongside iPad touch.
 

@@ -14,7 +14,7 @@ enum ReviewFrame {
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 let session = ModelSession(URL(fileURLWithPath: args[2]))
@@ -35,6 +35,10 @@ enum ReviewFrame {
                     }
                 }
                 guard let scene = session.scene else { throw PackageIssue("No scene loaded.") }
+                if args[1] == "--render-views" {
+                    try views(scene, to: output)
+                    exit(0)
+                }
                 if args[1] == "--profile-model" {
                     try await profile(scene, mode: args[3])
                     exit(0)
@@ -43,6 +47,36 @@ enum ReviewFrame {
                 try render(scene, to: output)
                 exit(0)
             } catch { print(error); exit(1) }
+        }
+    }
+
+    private static func views(_ scene: BuildingScene, to output: URL) throws {
+        let initialCount = scene.graph.statistics.triangleCount
+        func capture(_ suffix: String) throws {
+            let path = output.deletingPathExtension().appendingPathExtension(suffix + ".png")
+            print(suffix, scene.graph.statistics.triangleCount, "triangles")
+            try autoreleasepool { try render(scene, to: path) }
+        }
+        scene.framing.magnify(2)
+        try capture("iso")
+        scene.framing.mode = .perspective
+        try capture("perspective")
+        for face in [Elevation.front, .right, .back, .left] {
+            scene.framing.mode = .elevation(face)
+            try capture(face.rawValue.lowercased())
+        }
+        scene.framing.mode = .elevation(.overhead)
+        for (i, floor) in scene.floors.enumerated() {
+            scene.selectFloor(floor)
+            try capture("floor-\(i)")
+        }
+        if let first = scene.floors.first {
+            scene.selectFloor(first)
+            scene.framing.mode = .iso
+            guard scene.graph.statistics.triangleCount == initialCount else {
+                throw PackageIssue("Floor reset lost geometry.")
+            }
+            try capture("restored")
         }
     }
 
@@ -107,8 +141,8 @@ enum ReviewFrame {
         let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
                                              depthUsage: Shadows.requiredDepthUsage)
         let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
-            cameraMatrix: scene.framing.matrix, aspectRatio: Float(size.width / size.height),
-            renderers: [scene.renderer], cameraOverride: .orthographic(halfHeight: scene.framing.halfHeight(in: size)),
+            cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
+            renderers: [scene.renderer], cameraOverride: scene.framing.projection(in: size),
             shadows: scene.shadows, sampleCount: scene.sampleCount)
         let image = try renderer.render(element).cgImage
         let bitmap = NSBitmapImageRep(cgImage: image)

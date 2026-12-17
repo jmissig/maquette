@@ -5,10 +5,12 @@ import UIKit
 
 struct CameraInput: UIViewRepresentable {
     @Binding var camera: OrbitCamera
+    let gyro: GyroLook
 
     func makeUIView(context: Context) -> Surface {
         let view = Surface()
         view.isMultipleTouchEnabled = true
+        gyro.surface = view
         return view
     }
 
@@ -56,6 +58,7 @@ import AppKit
 
 struct CameraInput: NSViewRepresentable {
     @Binding var camera: OrbitCamera
+    let gyro: GyroLook
     func makeNSView(context: Context) -> Surface { Surface() }
     func updateNSView(_ view: Surface, context: Context) { view.camera = $camera }
 

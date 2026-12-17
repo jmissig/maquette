@@ -3,12 +3,46 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check import check
+from check import check, check_floors
 from ground import light_paint
+from recipe import matching_frame, validate
 from uv import compact
 
 
 class ExportTests(unittest.TestCase):
+    def test_property_recipes(self):
+        plan = json.loads(Path(__file__).with_name('fixture-recipe.json').read_text())
+        validate(plan)
+        validate(dict(version=1, camera='Opening', building={'skin68': ['Shell']}))
+        ground = dict(version=1, camera='Opening', ground=plan['ground'])
+        validate(ground, reuse=True)
+        for change in (dict(version=2), dict(typo=True), dict(camera=dict(plan['camera'], width=0)),
+                       dict(building={'interior': ['Study']}), dict(building={'shared': ['A', 'A']}),
+                       dict(building={'shared': ['A'], 'exterior': ['A']}),
+                       dict(ground=dict(plan['ground'], block={})), dict(frontYaw=True)):
+            with self.assertRaises(ValueError):
+                validate(dict(plan, **change))
+        for change in (dict(floors=[]), dict(frontYaw=0), dict(building={'shared': ['A']})):
+            with self.assertRaises(ValueError):
+                validate(dict(ground, **change), reuse=True)
+
+    def test_ground_requires_registered_view(self):
+        frame = dict(width=20, height=10, cameraToWorld=[[int(i == j) for i in range(4)] for j in range(4)])
+        self.assertTrue(matching_frame(frame, dict(frame, frontYaw=40)))
+        self.assertFalse(matching_frame(frame, dict(frame, height=30)))
+        moved = json.loads(json.dumps(frame))
+        moved['cameraToWorld'][2][3] = 0.01
+        self.assertFalse(matching_frame(frame, moved))
+
+    def test_document_floors(self):
+        roof = dict(id='top', label='Roof')
+        check_floors([])
+        check_floors([roof, dict(id='lower', label='B', cutY=-1.5)])
+        for wrong in ([roof, roof], [dict(roof, cutY=1)], [roof, dict(id='bad', label='A')],
+                      [roof, dict(id='bad', label='A', cutY=True)], [dict(roof, label=' ')]):
+            with self.assertRaises(ValueError):
+                check_floors(wrong)
+
     def test_ground_reuses_original_paint_binding(self):
         texture = dict(index=3, texCoord=1)
         pbr = dict(baseColorFactor=[0, 0, 0, 1])
