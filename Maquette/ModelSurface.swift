@@ -77,7 +77,12 @@ struct ModelSurface: View {
                                     zoomIn
                                     zoomOut
                                 }
-                                if !scene.framing.mode.flat {
+                                if scene.framing.mode == .iso {
+                                    Section("Rotate View") {
+                                        Button("Counterclockwise") { scene.framing.rotateScreen(clockwise: -.pi / 12) }
+                                        Button("Clockwise") { scene.framing.rotateScreen(clockwise: .pi / 12) }
+                                    }
+                                } else if scene.framing.mode.hasDepth {
                                     Section("Orbit") {
                                         Button("Turn Left") { scene.framing.orbit(yawBy: .pi / 8, tiltBy: 0) }
                                         Button("Turn Right") { scene.framing.orbit(yawBy: -.pi / 8, tiltBy: 0) }
@@ -96,7 +101,7 @@ struct ModelSurface: View {
                             .menuActionDismissBehavior(.disabled)
                             #endif
                             Button("Reset Framing", systemImage: "viewfinder") { scene.framing = scene.initialCamera }
-                                .disabled(scene.framing.isAtOpening && scene.framing.mode == .iso)
+                                .disabled(scene.framing.isAtOpening)
                                 .keyboardShortcut("0")
                         }
                     }

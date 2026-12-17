@@ -1,6 +1,6 @@
 # Pocket Maquette
 
-A native architectural model viewer for iPad, iPhone and Mac. Open a [Maquette package](docs/export.md) to start at its authored view.
+A native architectural model viewer for iPad, iPhone and Mac. Open a [Maquette package](docs/export.md) to start in Iso with the document’s framing.
 
 ## Exploring a document
 
@@ -8,7 +8,7 @@ On iPad and iPhone, tap the model to hide the controls for a full-screen view. T
 
 Use Back to return to the file picker. On iPad and iPhone, the document menu also lets you open another model. The floor and camera pickers sit at the bottom left and right respectively, or in the window toolbar on Mac.
 
-Choose Iso for the miniature, 2D for an overhead plan, or Perspective for depth. In 2D, use the view menu beside the picker to choose Overhead, Front, Right, Back or Left. Drag to pan; the axes stay fixed. On a supported iPhone or iPad, Gyro starts from the perspective view and turns as you move the device. Select another mode to stop. Reset returns to the authored Iso camera without changing the floor.
+Choose Iso for a miniature viewed from 30° above the ground, diagonally across the building (45° from the nearest elevation). This puts a square floor tile in a 2:1 diamond. Choose 2D for an overhead plan, or Perspective for depth. In 2D, use the view menu beside the picker to choose Overhead, Front, Right, Back or Left. Drag to pan; the axes stay fixed. On a supported iPhone or iPad, Gyro starts from the perspective view and turns as you move the device. Select another mode to stop. Reset returns to the initial Iso view without changing the floor.
 
 The floor picker follows the [document’s floor list](docs/export.md#floors-and-elevations). Pick the first entry for the whole building. Choosing a lower floor cuts the visible building at its authored height without changing the view. You can choose a floor while the building loads. If the document includes a separate interior, the first cut loads it on demand. Keep exploring while it loads; Retry Floor retries just the interior if it fails. Returning to the first entry restores the exterior. Terrain is hidden for cuts and 2D drawings. Documents without multiple entries don’t show the selector.
 
@@ -20,9 +20,9 @@ A [solar table and seasonal tags](docs/export.md#sun-and-seasons) make the compa
 
 ## Camera controls
 
-- **iPad and iPhone:** drag one finger to turn and tilt the model. Slide two fingers to pan, pinch to zoom, or combine the two. The point between your fingers follows them.
-- **Mac:** drag to turn and tilt. Scroll with two fingers or Shift-drag to pan. Pinch, use a mouse wheel or Option-scroll to zoom at the pointer.
-- **Toolbar:** Camera Controls offers Zoom In (⌘=), Zoom Out (⌘−), stepwise turns and movement. The zoom commands work around the center. Reset Framing (⌘0) restores the authored view, including angle and position.
+- **iPad and iPhone:** drag one finger to pan in Iso or 2D, or to orbit in Perspective and Gyro. Slide two fingers to pan and pinch to zoom. In Iso, twist two fingers to rotate the picture around the point between them without changing which faces you see. Combine all three gestures freely.
+- **Mac:** drag to pan in Iso and 2D or orbit in Perspective. Twist the trackpad in Iso to rotate the picture. Scroll with two fingers or Shift-drag to pan. Pinch, use a mouse wheel or Option-scroll to zoom at the pointer.
+- **Toolbar:** Camera Controls offers Zoom In (⌘=), Zoom Out (⌘−), stepwise turns and movement. The zoom commands work around the center. Reset Framing (⌘0) restores the initial Iso angle and position.
 
 ## Loading and performance
 
@@ -45,9 +45,9 @@ swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/Orbit
 "$work/camera-check"
 ```
 
-Use the [Mac review command](docs/export.md#matched-lighting-reviews) with `--render-orbit` instead of `--render-model` for a fixed drag, pan and zoom. Use `--render-stages` with a fresh output like `turn.png` to save `turn.first.png` after moving the first stage, check that subsequent arrivals preserve that pose, and save the final frame. Use a separate `--render-model` run for timings because rendering the intermediate image adds delay. These check rendering, not live input.
+Use the [Mac review command](docs/export.md#matched-lighting-reviews) with `--render-orbit` instead of `--render-model` for a fixed orbit, pan and zoom. These reference renders retain the authored camera for export comparisons; use `--render-views` to check the interactive Iso angle. Use `--render-stages` with a fresh output like `turn.png` to save `turn.first.png` after moving the first stage, check that subsequent arrivals preserve that pose, and save the final frame. Use a separate `--render-model` run for timings because rendering the intermediate image adds delay. These check rendering, not live input.
 
-On iPad, pinch over a window corner, slide both fingers together, lift one and continue turning. Check for jumps at contact changes and zoom limits. Rotate the device and resize the window, then reset. Compare with the authored opening and check that opening a second model starts fresh.
+On iPad in Iso, pinch and twist over a window corner, slide both fingers together, lift one and continue panning. Check for jumps at contact changes and zoom limits. Rotate the device and resize the window, then reset. Compare with the initial Iso view and check that opening a second model starts fresh.
 
 ## Profiling the renderer
 

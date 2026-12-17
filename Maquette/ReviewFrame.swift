@@ -140,7 +140,7 @@ enum ReviewFrame {
         // Catch drawable reconfiguration while shadows and AO are suspended.
         var motionStart: Int?
         for _ in 0..<100 {
-            scene.framing.orbit(yawBy: 0.01, tiltBy: 0)
+            scene.framing.rotateScreen(clockwise: 0.01)
             try await Task.sleep(for: .milliseconds(40))
             guard scene.moving else { continue }
             try checkDrawable()
@@ -229,7 +229,7 @@ enum ReviewFrame {
         let pending = try await start(next)
         session.selectFloor(lower)
         precondition(session.floorRequest == next)
-        scene.framing.orbit(yawBy: 0.2, tiltBy: 0)
+        scene.framing.rotateScreen(clockwise: 0.2)
         let camera = scene.framing.matrix
         let imports = session.importCount
         session.holdInteriorForTest = false
@@ -308,6 +308,9 @@ enum ReviewFrame {
                     }
                 }
                 guard let scene = session.scene else { throw PackageIssue("No scene loaded.") }
+                if ["--render-model", "--render-site", "--render-lighting", "--check-shadows"].contains(args[1]) {
+                    scene.framing.mode = .reference
+                }
                 if args[1] == "--render-lighting" {
                     try renderLighting(scene, to: output)
                     exit(0)
@@ -521,6 +524,7 @@ enum ReviewFrame {
         for (phase, zoom) in paths {
             var reused = 0
             var camera = scene.initialCamera
+            camera.mode = .reference
             camera.reframe(from: center, to: center, factor: zoom, in: size)
             var gpu: [Double] = []
             var wall: [Double] = []
@@ -609,7 +613,9 @@ enum ReviewFrame {
     }
 
     private static func move(_ camera: inout OrbitCamera) {
-        camera.drag(CGSize(width: -size.width / 3, height: size.height / 10), in: size)
+        camera.mode = .reference
+        // Preserve the reference orbit independently of interactive drag mappings.
+        camera.orbit(yawBy: .pi * Float(1.0 / 3), tiltBy: .pi / 2 * Float(0.1))
         camera.reframe(from: CGPoint(x: size.width / 2, y: size.height / 2),
                        to: CGPoint(x: size.width * 15 / 32, y: size.height * 77 / 144),
                        factor: 1.45, in: size)

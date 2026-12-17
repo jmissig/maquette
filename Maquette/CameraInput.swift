@@ -23,7 +23,8 @@ struct CameraInput: UIViewRepresentable {
         private var previous: [CGPoint] = []
 
         private func points(_ event: UIEvent?) -> [CGPoint] {
-            (event?.touches(for: self) ?? []).compactMap { touch in
+            // Set iteration order can change between events, reversing a twist by 180°.
+            (event?.touches(for: self) ?? []).sorted { ObjectIdentifier($0) < ObjectIdentifier($1) }.compactMap { touch in
                 guard touch.phase != .ended, touch.phase != .cancelled else { return nil }
                 return touch.location(in: self)
             }
@@ -41,14 +42,8 @@ struct CameraInput: UIViewRepresentable {
                 camera?.wrappedValue.drag(CGSize(width: next[0].x - previous[0].x,
                                                  height: next[0].y - previous[0].y), in: bounds.size)
             } else if next.count == 2 {
-                func center(_ p: [CGPoint]) -> CGPoint {
-                    CGPoint(x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2)
-                }
-                func span(_ p: [CGPoint]) -> CGFloat {
-                    max(1, hypot(p[0].x - p[1].x, p[0].y - p[1].y))
-                }
-                camera?.wrappedValue.reframe(from: center(previous), to: center(next),
-                                              factor: span(next) / span(previous), in: bounds.size)
+                camera?.wrappedValue.twoFingers(from: previous[0], previous[1],
+                                                to: next[0], next[1], in: bounds.size)
             }
         }
     }
@@ -91,6 +86,13 @@ struct CameraInput: NSViewRepresentable {
                 camera?.wrappedValue.reframe(from: point, to: point, factor: exp(event.scrollingDeltaY * speed),
                                               in: bounds.size)
             }
+        }
+
+        override func rotate(with event: NSEvent) {
+            guard camera?.wrappedValue.mode == .iso else { return }
+            let point = convert(event.locationInWindow, from: nil)
+            camera?.wrappedValue.reframe(from: point, to: point, factor: 1,
+                                         clockwise: -event.rotation * .pi / 180, in: bounds.size)
         }
 
         override func magnify(with event: NSEvent) {

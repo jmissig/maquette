@@ -18,7 +18,45 @@ struct CameraChecks {
         let initial = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center)
         let wide = CGSize(width: 800, height: 400)
         let tall = CGSize(width: 400, height: 800)
-        precondition(initial.isAtOpening && initial.matrix == opening)
+        precondition(initial.isAtOpening)
+        let iso = initial.matrix
+        let back = iso.columns.2
+        precondition(abs(back.y - 0.5) < 0.00001 && abs(abs(back.x) - abs(back.z)) < 0.00001)
+        precondition(abs(iso.columns.0.y) < 0.00001)
+        let diagonal = project(center + [1, 0, 0], initial, wide) - project(center, initial, wide)
+        precondition(abs(abs(diagonal.x) - 2 * abs(diagonal.y)) < 0.001)
+        for size in [wide, tall] {
+            var model = initial
+            let corner = center + SIMD3<Float>(2, 1, -3)
+            let start = project(corner, model, size)
+            model.drag(.init(width: 72, height: -31), in: size)
+            precondition(simd_distance(project(corner, model, size), start + [72,-31]) < 0.001)
+            precondition(model.matrix.columns.2 == back && model.zoom == 1)
+            model.orbit(yawBy: 1, tiltBy: 1)
+            precondition(model.matrix.columns.2 == back)
+            // Two off-center contacts, moved, doubled in span and turned clockwise 90°.
+            func world(_ x: Float, _ y: Float) -> SIMD3<Float> {
+                let scale = 2 * model.halfHeight(in: size) / Float(size.height)
+                let at = model.matrix * SIMD4((x - Float(size.width / 2)) * scale,
+                                              (Float(size.height / 2) - y) * scale, -40, 1)
+                return [at.x, at.y, at.z]
+            }
+            let a = world(80, 140), b = world(180, 140)
+            model.twoFingers(from: .init(x: 80, y: 140), .init(x: 180, y: 140),
+                             to: .init(x: 156, y: 80), .init(x: 156, y: 280), in: size)
+            precondition(model.zoom == 2 && model.matrix.columns.2 == back)
+            precondition(simd_distance(project(a, model, size), [156,80]) < 0.002)
+            precondition(simd_distance(project(b, model, size), [156,280]) < 0.002)
+            model.drag(.init(width: 15, height: 20), in: size)
+            precondition(simd_distance(project(a, model, size), [171,100]) < 0.002)
+            let rolled = model.matrix
+            model.refinePivot(center: center + [0, 0, 3])
+            precondition(model.matrix == rolled)
+            model.mode = .perspective
+            model.drag(.init(width: 30, height: 50), in: size)
+            model.mode = .iso
+            precondition(model.matrix == rolled)
+        }
         precondition(initial.halfHeight(in: wide) == 10 && initial.halfHeight(in: tall) == 40)
         var world = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center, hasSurround: true)
         world.magnify(0.001)
@@ -30,6 +68,7 @@ struct CameraChecks {
         world.mode = .elevation(.front)
         precondition(world.viewMatrix(in: wide) == world.matrix)
         var camera = initial
+        camera.mode = .perspective
         camera.drag(CGSize(width: 200, height: 100), in: wide)
         precondition(camera.matrix.columns.2.x < 0 && camera.matrix.columns.2.y > 0)
         precondition(simd_distance(project(center, camera, wide), [400, 200]) < 0.001)
@@ -62,10 +101,10 @@ struct CameraChecks {
         }
         var reset = initial
         reset.refinePivot(center: center + [0, 0, 22])
-        precondition(reset.matrix == opening && reset.isAtOpening)
+        precondition(reset.matrix == iso && reset.isAtOpening)
         camera = initial
         camera.drag(.init(width: 1, height: 1), in: .zero)
-        precondition(camera.matrix == opening && camera.isAtOpening)
+        precondition(camera.matrix == iso && camera.isAtOpening)
         let prior = camera.matrix
         for face in Elevation.allCases {
             camera.mode = .elevation(face)
@@ -81,6 +120,12 @@ struct CameraChecks {
         camera.mode = .iso
         precondition(camera.matrix == prior)
         var angled = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center, frontYaw: 90)
+        let oblique = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center, frontYaw: 27)
+        let front = simd_quatf(angle: 27 * .pi / 180, axis: [0, 1, 0])
+        let facing = oblique.matrix.columns.2
+        let local = front.inverse.act(SIMD3(facing.x, facing.y, facing.z))
+        precondition(local.x < 0 && local.z > 0 && abs(local.x + local.z) < 0.00001)
+        precondition(abs(local.y - 0.5) < 0.00001)
         angled.mode = .elevation(.front)
         precondition(simd_distance(angled.matrix.columns.2, [1,0,0,0]) < 0.0001)
         for size in [wide, tall] {
@@ -94,6 +139,6 @@ struct CameraChecks {
             let turned = camera.viewMatrix(in: size, look: look)
             precondition(turned.columns.3 == pose.columns.3 && turned.columns.2 != pose.columns.2)
         }
-        print("Camera checks passed: elevations, perspective, motion, framing, pivot, drag, pinch + pan, limits and full turn")
+        print("Camera checks passed: 2:1 Iso, pan, screen twist, handoff, elevations, perspective, motion, framing, pivot, drag, pinch + pan, limits and full turn")
     }
 }
