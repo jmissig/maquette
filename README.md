@@ -22,7 +22,7 @@ During camera movement, the viewer keeps the geometry, antialiasing and sunlight
 
 Select the ladybug (**Debug Statistics**, ⇧⌘D) in the toolbar to show or hide the readout, including in TestFlight. It starts off. The readout doesn't intercept gestures or send telemetry.
 
-- **FPS** is the renderer’s rolling frame rate. **GPU (ms)** is the latest available completed GPU submission time, not total frame latency. **App memory** is the current process footprint, not GPU allocation or peak memory. **Triangles** counts active scene geometry, not just triangles in the camera frustum. Live samples refresh at most twice per second. At rest the view stops drawing and shows the last sample, not ongoing FPS.
+- **FPS** is the renderer’s rolling frame rate. **GPU (ms)** is the latest available completed GPU submission time, not total frame latency. **App memory** is the current process footprint, not GPU allocation or peak memory. On iPhone and iPad, **Headroom** is the remaining allowance under the app’s current memory limit, not free device RAM. It’s a snapshot, not a guarantee that an allocation will succeed. **Triangles** counts active scene geometry, not just triangles in the camera frustum. Live samples refresh at most twice per second. At rest the view stops drawing and shows the last sample, not ongoing FPS.
 - **Terrain ready** and **Model ready** are elapsed times from starting the open operation until the corresponding scene content is attached, not display presentation times. They include file access during loading, but not time in the file picker. The total excludes deferred interiors. You can turn the overlay on after loading to see the times.
 
 ## Camera checks

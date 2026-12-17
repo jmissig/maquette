@@ -1,4 +1,7 @@
 import Darwin
+#if os(iOS)
+import os
+#endif
 import SceneSprockets
 import SwiftUI
 
@@ -7,6 +10,9 @@ import SwiftUI
     private(set) var fps: Double?
     private(set) var gpuMilliseconds: Double?
     private(set) var bytes: UInt64?
+    #if os(iOS)
+    private(set) var headroom: Int?
+    #endif
     private(set) var triangles: Int?
 
     func sample(fps: Double, gpuTime: Double?, graph: SceneGraph) {
@@ -16,6 +22,9 @@ import SwiftUI
         self.fps = fps.isFinite && fps > 0 ? fps : nil
         gpuMilliseconds = gpuTime.flatMap { $0.isFinite && $0 > 0 ? $0 * 1000 : nil }
         bytes = Self.footprint()
+        #if os(iOS)
+        headroom = os_proc_available_memory()
+        #endif
         triangles = graph.statistics.triangleCount
     }
 
@@ -43,6 +52,9 @@ struct PerformanceOverlay: View {
             row("FPS", meter.fps?.formatted(.number.precision(.fractionLength(0))))
             row("GPU (ms)", meter.gpuMilliseconds?.formatted(.number.precision(.fractionLength(1))))
             row("App memory", meter.bytes.map { Int64($0).formatted(.byteCount(style: .memory, allowedUnits: .mb)) })
+            #if os(iOS)
+            row("Headroom", meter.headroom.map { Int64($0).formatted(.byteCount(style: .memory, allowedUnits: .mb)) })
+            #endif
             row("Triangles", meter.triangles?.formatted())
             if let time = session.groundTime { row("Terrain ready", seconds(time)) }
             if let time = session.totalTime { row("Model ready", seconds(time)) }
