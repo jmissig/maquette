@@ -17,7 +17,7 @@ nonisolated enum Elevation: String, CaseIterable {
     }
 }
 
-nonisolated enum CameraMode: Equatable {
+nonisolated enum CameraMode: Hashable {
     case iso, elevation(Elevation), perspective, gyro
     var flat: Bool { if case .elevation = self { true } else { false } }
     var hasDepth: Bool { self == .perspective || self == .gyro }

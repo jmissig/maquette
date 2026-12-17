@@ -8,6 +8,7 @@ struct ModelSurface: View {
     @Bindable var scene: BuildingScene
     let session: ModelSession
     let showDebug: Bool
+    @State private var controlsHidden = false
     @State private var gyro = GyroLook()
     @Environment(\.scenePhase) private var phase
     @State private var meter = FrameMeter()
@@ -24,7 +25,6 @@ struct ModelSurface: View {
     var body: some View {
         GeometryReader { proxy in
             if proxy.size.width > 0, proxy.size.height > 0 {
-                let compact = proxy.size.width < 600
                 let inputs = Inputs(revision: scene.revision, size: proxy.size,
                                     camera: scene.framing.viewMatrix(in: proxy.size, look: gyro.rotation),
                                     zoom: scene.framing.zoom, mode: scene.framing.mode, phase: phase)
@@ -46,6 +46,9 @@ struct ModelSurface: View {
                     .onChange(of: scene.framing.matrix) { scene.cameraMoved() }
                     .onChange(of: scene.framing.zoom) { scene.cameraMoved() }
                     .overlay { CameraInput(camera: $scene.framing, gyro: gyro) }
+                    #if os(iOS)
+                    .simultaneousGesture(TapGesture().onEnded { controlsHidden.toggle() })
+                    #endif
                     .task(id: scene.framing.mode == .gyro && phase == .active) {
                         if scene.framing.mode == .gyro && phase == .active { await gyro.track() }
                     }
@@ -53,35 +56,17 @@ struct ModelSurface: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Architectural model")
                     .accessibilityHint("Use the camera controls to turn, pan or zoom.")
-                    .overlay(alignment: .topLeading) {
-                        if showDebug { PerformanceOverlay(meter: meter, session: session) }
+                    #if os(iOS)
+                    .accessibilityAction(named: controlsHidden ? Text("Show Controls") : Text("Hide Controls")) {
+                        controlsHidden.toggle()
                     }
-                    .overlay(alignment: .bottom) {
-                        GlassEffectContainer(spacing: 8) {
-                            HStack(alignment: .bottom, spacing: 8) {
-                                ViewerModes(mode: $scene.framing.mode, gyroAvailable: gyro.available)
-                                    .layoutPriority(1)
-                                Spacer(minLength: 0)
-                                if let current = scene.selectedFloor, scene.floors.count > 1 {
-                                    FloorSelector(floors: scene.floors, selected: Binding(
-                                        get: { session.displayedFloor ?? current },
-                                        set: { session.selectFloor($0) }
-                                    ))
-                                    .frame(maxWidth: 130, alignment: .trailing)
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 12)
-                        }
-                    }
+                    #endif
                     .toolbar {
                         ToolbarItemGroup {
                             Menu("Camera Controls", systemImage: "rotate.3d") {
-                                if compact {
-                                    Section {
-                                        zoomIn
-                                        zoomOut
-                                    }
+                                Section {
+                                    zoomIn
+                                    zoomOut
                                 }
                                 if !scene.framing.mode.flat {
                                     Section("Orbit") {
@@ -101,17 +86,51 @@ struct ModelSurface: View {
                             #if os(iOS)
                             .menuActionDismissBehavior(.disabled)
                             #endif
-                            if !compact { zoomOut }
                             Button("Reset Framing", systemImage: "viewfinder") { scene.framing = scene.initialCamera }
                                 .disabled(scene.framing.isAtOpening && scene.framing.mode == .iso)
                                 .keyboardShortcut("0")
-                            if !compact { zoomIn }
                         }
                     }
             }
         }
+        #if os(iOS)
+        // Measure the camera and gesture surface in the same full-size canvas.
+        // The overlays below still follow the system safe areas.
+        .ignoresSafeArea(.container)
+        .toolbarVisibility(controlsHidden ? .hidden : .automatic, for: .navigationBar, .bottomBar)
+        .statusBarHidden(controlsHidden)
+        .persistentSystemOverlays(controlsHidden ? .hidden : .automatic)
+        #endif
+        .overlay(alignment: .topLeading) {
+            if showDebug && !controlsHidden { PerformanceOverlay(meter: meter, session: session) }
+        }
+        #if os(iOS)
+        .toolbar {
+            ToolbarItem(placement: .bottomBar) { floorSelector }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItemGroup(placement: .bottomBar) {
+                ViewerModes(mode: $scene.framing.mode, gyroAvailable: gyro.available)
+            }
+        }
+        #else
+        .toolbar {
+            ToolbarItemGroup {
+                floorSelector
+                ViewerModes(mode: $scene.framing.mode, gyroAvailable: gyro.available)
+            }
+        }
+        #endif
         .task(id: session.floorRequest) { [request = session.floorRequest] in
             if let request { await session.fulfillFloorRequest(request) }
+        }
+    }
+
+    @ViewBuilder private var floorSelector: some View {
+        if let current = scene.selectedFloor, scene.floors.count > 1 {
+            FloorSelector(floors: scene.floors, selected: Binding(
+                get: { session.displayedFloor ?? current },
+                set: { session.selectFloor($0) }
+            ))
         }
     }
 

@@ -10,69 +10,30 @@ struct ContentView: View {
     @State private var pickerError: String?
     @State private var choosing = false
     @State private var showDebug = false
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let session, let scene = session.scene {
-                    ModelSurface(scene: scene, session: session, showDebug: showDebug)
-                        .id(session.id)
-                        .overlay(alignment: .top) { loadingStatus(session) }
-                } else if let failure = session?.failure ?? pickerError {
-                    ContentUnavailableView {
-                        Label("Couldn’t Open Model", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(failure)
-                    } actions: {
-                        if let session {
-                            Button("Retry") { open(session.url) }
-                        }
-                        openButton
-                    }
-                } else if let status = session?.status {
-                    ProgressView { Text(status) }
-                } else {
-                    ContentUnavailableView {
-                        Label("Pocket Maquette", systemImage: "house.lodge.fill")
-                    } description: {
-                        Text("Choose a .maquette model to explore.")
-                    } actions: {
-                        openButton.buttonStyle(.borderedProminent)
-                    }
-                }
+            ContentUnavailableView {
+                Label("Pocket Maquette", systemImage: "house.lodge.fill")
+            } description: {
+                Text(pickerError ?? String(localized: "Choose a .maquette model to explore."))
+            } actions: {
+                openButton.buttonStyle(.borderedProminent)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle(session == nil ? "Pocket Maquette" : "")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                if let session {
-                    ToolbarItem(placement: .navigation) {
-                        Button {
-                            close()
-                            choosing = true
-                        } label: {
-                            Label("Back to Documents", systemImage: "chevron.backward")
-                        }
-                        .help("Choose another document")
-                        .keyboardShortcut("o")
-                    }
-                    ToolbarItem(placement: .navigation) {
-                        Text(session.url.deletingPathExtension().lastPathComponent)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                    ToolbarItem(placement: .primaryAction) {
-                        Toggle("Debug Statistics", systemImage: "ladybug", isOn: $showDebug)
-                            .toggleStyle(.button)
-                            .help("Show or hide performance statistics")
-                            .keyboardShortcut("d", modifiers: [.command, .shift])
+            .navigationTitle("Documents")
+            .navigationDestination(isPresented: Binding(
+                get: { session != nil },
+                set: { presented in
+                    if !presented {
+                        close()
+                        choosing = true
                     }
                 }
+            )) {
+                if let session { document(session) }
             }
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.maquette]) { result in
@@ -85,6 +46,54 @@ struct ContentView: View {
         }
         .onOpenURL { open($0) }
         .task(id: session?.id) { [session] in await session?.load() }
+    }
+
+    private func document(_ session: ModelSession) -> some View {
+        let name = session.url.deletingPathExtension().lastPathComponent
+        return Group {
+            if let scene = session.scene {
+                ModelSurface(scene: scene, session: session, showDebug: showDebug)
+                    .id(session.id)
+                    .overlay(alignment: .top) { loadingStatus(session) }
+            } else if let failure = session.failure {
+                ContentUnavailableView {
+                    Label("Couldn’t Open Model", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(failure)
+                } actions: {
+                    Button("Retry") { open(session.url) }
+                    openButton
+                }
+            } else if let status = session.status {
+                ProgressView { Text(status) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(iOS)
+        .toolbarRole(.editor)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                if sizeClass == .compact {
+                    Menu(name, systemImage: "doc") {
+                        Section(name) { openButton }
+                    }
+                } else {
+                    Menu(name) { openButton }
+                }
+            }
+        }
+        #else
+        .navigationTitle(name)
+        .navigationDocument(session.url)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Toggle("Debug Statistics", systemImage: "ladybug", isOn: $showDebug)
+                    .help("Show or hide performance statistics")
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+            }
+        }
     }
 
     @ViewBuilder private func loadingStatus(_ session: ModelSession) -> some View {
