@@ -9,6 +9,9 @@ struct ModelSurface: View {
     let session: ModelSession
     let showDebug: Bool
     @State private var controlsHidden = false
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     @State private var gyro = GyroLook()
     @Environment(\.scenePhase) private var phase
     @State private var meter = FrameMeter()
@@ -111,9 +114,16 @@ struct ModelSurface: View {
         #if os(iOS)
         .toolbar {
             ToolbarItem(placement: .bottomBar) { floorSelector }
+                .sharedBackgroundVisibility(floorUsesMenu ? .automatic : .hidden)
             ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItemGroup(placement: .bottomBar) {
+            ToolbarItem(placement: .bottomBar) {
                 ViewerModes(mode: $scene.framing.mode, gyroAvailable: gyro.available)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            if scene.framing.mode.flat {
+                ToolbarItem(placement: .bottomBar) {
+                    ElevationPicker(mode: $scene.framing.mode)
+                }
             }
         }
         #else
@@ -121,6 +131,7 @@ struct ModelSurface: View {
             ToolbarItemGroup {
                 floorSelector
                 ViewerModes(mode: $scene.framing.mode, gyroAvailable: gyro.available)
+                ElevationPicker(mode: $scene.framing.mode)
             }
         }
         #endif
@@ -134,8 +145,15 @@ struct ModelSurface: View {
             FloorSelector(floors: scene.floors, selected: Binding(
                 get: { session.displayedFloor ?? current },
                 set: { session.selectFloor($0) }
-            ))
+            ), usesMenu: floorUsesMenu)
         }
+    }
+
+    private var floorUsesMenu: Bool {
+        #if os(iOS)
+        if sizeClass == .compact { return true }
+        #endif
+        return scene.floors.count > 5
     }
 
     private var zoomOut: some View {

@@ -30,7 +30,13 @@ struct ViewerModes: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
+    }
+}
 
+struct ElevationPicker: View {
+    @Binding var mode: CameraMode
+
+    var body: some View {
         if mode.flat {
             Picker("2D view", selection: $mode) {
                 ForEach(Elevation.allCases, id: \.self) { face in
@@ -45,20 +51,10 @@ struct ViewerModes: View {
 struct FloorSelector: View {
     let floors: [Building.Floor]
     @Binding var selected: Building.Floor
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
-
-    private var compact: Bool {
-        #if os(iOS)
-        sizeClass == .compact
-        #else
-        false
-        #endif
-    }
+    let usesMenu: Bool
 
     var body: some View {
-        if compact || floors.count > 5 {
+        if usesMenu {
             picker.pickerStyle(.menu)
         } else {
             picker.pickerStyle(.segmented).labelsHidden().fixedSize()
