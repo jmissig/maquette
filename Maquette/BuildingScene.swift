@@ -68,6 +68,17 @@ import simd
     private(set) var selectedFloor: Building.Floor?
     private let section = FloorSection()
 
+    // The site and room skins can occupy exactly the same surfaces. Keep
+    // the exterior as a preview until a replacement is ready, never both.
+    private var exterior: SceneGraph.Node?
+    private var interior: SceneGraph.Node?
+
+    private func updateSkin() {
+        let inside = selectedFloor?.cutY != nil && interior != nil
+        exterior?.isVisible = !inside
+        interior?.isVisible = inside
+    }
+
     private let fallback = SceneGraph.Node(label: "Sectionable meshes")
     private(set) var contents: [String: StageContents] = [:]
     private var edits = StageContents.Edit()
@@ -107,14 +118,15 @@ import simd
     }
 
     func selectFloor(_ floor: Building.Floor) {
+        sectionError = nil
         guard floor != selectedFloor, floors.contains(floor) else { return }
         do { try update(edits, floor: floor) } catch {
             sectionError = error.localizedDescription
             return
         }
-        sectionError = nil
         section.apply(cutY: floor.cutY, to: fallback)
         selectedFloor = floor
+        updateSkin()
         updateTerrain()
         invalidate()
     }
@@ -217,6 +229,9 @@ import simd
         }
         let building = stage == "exterior" || stage == "shared" || stage == "interior"
         if building {
+            if stage == "exterior" { exterior = node }
+            if stage == "interior" { interior = node }
+            updateSkin()
             if contents[stage] == nil {
                 fallback.addChild(node)
                 if let y = selectedFloor?.cutY { section.apply(cutY: y, to: fallback) }

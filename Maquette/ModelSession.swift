@@ -14,9 +14,52 @@ import Observation
     private var interiorLoad: Task<Void, Never>?
     private var requestID: UUID?
     private var waiters: [UUID: CheckedContinuation<Void, Error>] = [:]
+    private var buildingReady = false
+    private var pendingFloor: Building.Floor?
+    private(set) var floorRequest: UUID?
+    private(set) var floorFailure: String?
+    private var failedFloor: Building.Floor?
+
+    var displayedFloor: Building.Floor? { pendingFloor ?? scene?.selectedFloor }
+
+    func selectFloor(_ floor: Building.Floor) {
+        guard let scene, scene.floors.contains(floor) else { return }
+        // Don't refine the opening pivot from a partially sliced building.
+        guard buildingReady else {
+            pendingFloor = floor
+            return
+        }
+        pendingFloor = nil
+        scene.selectFloor(floor)
+        failedFloor = scene.sectionError == nil ? nil : floor
+        floorFailure = scene.sectionError
+        guard scene.selectedFloor?.cutY != nil, deferredInterior != nil else {
+            floorRequest = nil
+            return
+        }
+        // All cut floors share the same room skin. Moving between them
+        // must not cancel and restart an in-flight decode.
+        if floorRequest == nil { floorRequest = UUID() }
+    }
+
+    func retryFloor() {
+        if let floor = failedFloor ?? scene?.selectedFloor { selectFloor(floor) }
+    }
+
+    func fulfillFloorRequest(_ id: UUID) async {
+        guard floorRequest == id else { return }
+        do {
+            try await loadInterior()
+        } catch {
+            guard !Task.isCancelled, floorRequest == id else { return }
+            if failedFloor == nil { floorFailure = error.localizedDescription }
+        }
+        if floorRequest == id { floorRequest = nil }
+    }
 
     #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
     var holdInteriorForTest = false
+    var failInteriorForTest = false
     var waiterCount: Int { waiters.count }
     private(set) var importCount = 0
     #endif
@@ -38,6 +81,7 @@ import Observation
                     do {
                         #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
                         importCount += 1
+                        if failInteriorForTest { throw PackageIssue("Simulated interior failure.") }
                         while holdInteriorForTest { try await Task.sleep(for: .milliseconds(2)) }
                         #endif
                         let asset = try await BuildingLoader.asset(stage, at: url)
@@ -84,6 +128,8 @@ import Observation
             guard !Task.isCancelled else { return }
             status = nil
             failure = error.localizedDescription
+            pendingFloor = nil
+            buildingReady = true
         }
     }
 
@@ -94,6 +140,7 @@ import Observation
         let daylight = Daylight.environment
         let manifest = try await BuildingLoader.manifest(at: url)
         try Task.checkCancellation()
+        let lastBuilding = manifest.openingStages.last { $0.id == "shared" || $0.id == "exterior" }
         for stage in manifest.openingStages {
             switch stage.id {
             case "ground", "rim": status = "Loading terrain…"
@@ -120,9 +167,13 @@ import Observation
             try autoreleasepool { try model.attach(asset, stage: stage) }
             if stage.id == "ground" { groundTime = .now - start }
             if scene == nil { scene = model }
+            if stage.id == lastBuilding?.id {
+                deferredInterior = manifest.stages.first { $0.id == "interior" }
+                buildingReady = true
+                if let pendingFloor { selectFloor(pendingFloor) }
+            }
             try afterStage?(stage, model)
         }
-        deferredInterior = manifest.stages.first { $0.id == "interior" }
         totalTime = .now - start
         status = nil
     }

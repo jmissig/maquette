@@ -137,16 +137,92 @@ enum ReviewFrame {
         let relit = try await settled(after: resized)
         print("Lighting settled", relit)
         if let floor = scene.floors.last {
-            scene.selectFloor(floor)
-            print("Floor settled", try await settled(after: relit))
+            session.selectFloor(floor)
+            for _ in 0..<500 where session.floorRequest != nil {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            guard session.floorRequest == nil, session.floorFailure == nil, scene.selectedFloor == floor else {
+                throw PackageIssue("Live floor request did not complete.")
+            }
+            print("Floor settled", try await settled(after: relit), "interior imports", session.importCount)
         }
+    }
+
+    // Tools/fixture.py: site cube at 0, shared at -3, room at +3.
+    private static func checkFloors(_ url: URL) async throws {
+        let session = ModelSession(url)
+        try await session.prepare { stage, scene in
+            if stage.id == "exterior" {
+                guard scene.floors.count >= 3 else { throw PackageIssue("Expected at least two cuts.") }
+                session.selectFloor(scene.floors[2])
+                session.selectFloor(scene.floors[1])
+                precondition(session.displayedFloor == scene.floors[1] && session.floorRequest == nil)
+            }
+        }
+        guard let scene = session.scene, let request = session.floorRequest else {
+            throw PackageIssue("Early floor selection lost.")
+        }
+        let roof = scene.floors[0], upper = scene.floors[1], lower = scene.floors[2]
+        func checkSkin(inside: Bool) {
+            func hit(_ x: Float) -> Bool {
+                !scene.graph.hitTest(segmentFrom: [x, 5, 0], to: [x, -5, 0]).isEmpty
+            }
+            precondition(hit(-3) && hit(0) != inside && hit(3) == inside)
+        }
+        precondition(scene.selectedFloor == upper)
+        checkSkin(inside: false)
+        session.failInteriorForTest = true
+        await session.fulfillFloorRequest(request)
+        precondition(session.floorFailure != nil && session.floorRequest == nil)
+        checkSkin(inside: false)
+        session.failInteriorForTest = false
+        session.retryFloor()
+        guard let retry = session.floorRequest else { throw PackageIssue("Missing retry.") }
+        session.holdInteriorForTest = true
+        defer { session.holdInteriorForTest = false }
+        func start(_ token: UUID) async throws -> Task<Void, Never> {
+            let task = Task { await session.fulfillFloorRequest(token) }
+            for _ in 0..<500 where session.waiterCount == 0 {
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            guard session.waiterCount == 1 else { throw PackageIssue("Missing interior waiter.") }
+            return task
+        }
+        let cancelled = try await start(retry)
+        session.selectFloor(roof)
+        cancelled.cancel()
+        await cancelled.value
+        precondition(session.floorFailure == nil && session.waiterCount == 0 && session.floorRequest == nil)
+        checkSkin(inside: false)
+        session.selectFloor(upper)
+        guard let next = session.floorRequest else { throw PackageIssue("Missing next request.") }
+        let pending = try await start(next)
+        session.selectFloor(lower)
+        precondition(session.floorRequest == next)
+        scene.framing.orbit(yawBy: 0.2, tiltBy: 0)
+        let camera = scene.framing.matrix
+        let imports = session.importCount
+        session.holdInteriorForTest = false
+        await pending.value
+        precondition(session.floorFailure == nil && scene.selectedFloor == lower && scene.framing.matrix == camera)
+        checkSkin(inside: true)
+        for floor in [roof, upper, lower, roof] {
+            session.selectFloor(floor)
+            precondition(session.floorRequest == nil && session.importCount == imports)
+            checkSkin(inside: floor != roof)
+        }
+        print("Early selection, retry, cancellation, camera, skin picking and reuse passed.")
     }
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
+                if args[1] == "--check-floors" {
+                    try await checkFloors(URL(fileURLWithPath: args[2]))
+                    exit(0)
+                }
                 if args[1] == "--check-reopen" {
                     for path in Array(repeating: [args[2], args[3]], count: 4).flatMap({ $0 }) {
                         weak var previous: BuildingScene?
@@ -248,7 +324,7 @@ enum ReviewFrame {
                     exit(0)
                 }
                 if args[1] == "--render-views" {
-                    try views(scene, to: output)
+                    try await views(scene, session: session, to: output)
                     exit(0)
                 }
                 if args[1] == "--profile-model" {
@@ -312,7 +388,7 @@ enum ReviewFrame {
         }
     }
 
-    private static func views(_ scene: BuildingScene, to output: URL) throws {
+    private static func views(_ scene: BuildingScene, session: ModelSession, to output: URL) async throws {
         let initialCount = scene.graph.statistics.triangleCount
         func capture(_ suffix: String) throws {
             let path = output.deletingPathExtension().appendingPathExtension(suffix + ".png")
@@ -327,13 +403,18 @@ enum ReviewFrame {
             scene.framing.mode = .elevation(face)
             try capture(face.rawValue.lowercased())
         }
-        scene.framing.mode = .elevation(.overhead)
         for (i, floor) in scene.floors.enumerated() {
-            scene.selectFloor(floor)
+            session.selectFloor(floor)
+            if let id = session.floorRequest { await session.fulfillFloorRequest(id) }
+            if let error = session.floorFailure { throw PackageIssue(error) }
+            guard scene.selectedFloor == floor else { throw PackageIssue("Floor not selected.") }
+            scene.framing.mode = .iso
+            if i > 0 { try capture("iso-\(i)") }
+            scene.framing.mode = .elevation(.overhead)
             try capture("floor-\(i)")
         }
         if let first = scene.floors.first {
-            scene.selectFloor(first)
+            session.selectFloor(first)
             scene.framing.mode = .iso
             guard scene.graph.statistics.triangleCount == initialCount else {
                 throw PackageIssue("Floor reset lost geometry.")

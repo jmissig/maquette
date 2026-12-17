@@ -218,7 +218,9 @@ Optional manifest fields, shown as a fragment of v1 (other opening fields omitte
 
 Supply the array alone to Blender via `--floors /path/to/floors.json` and the optional angle via `--front-yaw 30`. Author these per document. The viewer follows array order, not numeric labels, and never infers floors from property names. Use unique nonblank IDs and short nonblank labels. First is the full model without a cut; subsequent entries need a finite absolute Y in metres. A useful initial cut is 1.4 m above the finished floor. Missing, empty or single-entry lists need no selector. The front is the direction from building toward viewer, in degrees around +Y from +Z toward +X (default 0, range −360…360). Overhead shows the front toward the bottom.
 
-This first section pass intersects static triangle meshes in the opening stages, interpolates vertex channels, removes terrain and restores original content on return. It neither caps cuts nor loads the separate room-only stage. Check transitions on hardware. For an offscreen review use `--render-views "$MODEL" "$work/check.png"` with the Mac review executable. Compare the iso and restored PNGs and inspect the four elevations, perspective and each overhead drawing.
+The first cut requests the optional `interior` stage after the opening building stages are ready. A cut uses `shared` plus `interior`, replacing (not overlaying) `exterior`. Until the swap succeeds, or if the package has no interior, cuts use `shared` plus `exterior`. Put parts needed in both views in `shared`; apply floor membership to both variants where applicable. Returning to the uncut floor restores the exterior. Loaded interiors stay available for subsequent cuts. Terrain is hidden on cut floors. Geometric cuts interpolate vertex channels but do not cap openings.
+
+For an offscreen review use `--render-views "$MODEL" "$work/check.png"` with the Mac review executable. Compare iso and restored PNGs and inspect the elevations, perspective, each iso cut and overhead drawing. Check transitions on hardware.
 
 
 ## Evidence and remaining checks

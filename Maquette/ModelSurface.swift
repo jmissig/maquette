@@ -64,11 +64,10 @@ struct ModelSurface: View {
                                 Spacer(minLength: 0)
                                 if let current = scene.selectedFloor, scene.floors.count > 1 {
                                     FloorSelector(floors: scene.floors, selected: Binding(
-                                        get: { scene.selectedFloor ?? current },
-                                        set: { scene.selectFloor($0) }
+                                        get: { session.displayedFloor ?? current },
+                                        set: { session.selectFloor($0) }
                                     ))
                                     .frame(maxWidth: 130, alignment: .trailing)
-                                    .disabled(session.status != nil)
                                 }
                             }
                             .padding(.horizontal, 12)
@@ -110,6 +109,9 @@ struct ModelSurface: View {
                         }
                     }
             }
+        }
+        .task(id: session.floorRequest) { [request = session.floorRequest] in
+            if let request { await session.fulfillFloorRequest(request) }
         }
     }
 

@@ -88,7 +88,15 @@ struct ContentView: View {
     }
 
     @ViewBuilder private func loadingStatus(_ session: ModelSession) -> some View {
-        if let status = session.status {
+        if let failure = session.floorFailure {
+            VStack {
+                Label(failure, systemImage: "exclamationmark.triangle")
+                Button("Retry Floor", systemImage: "arrow.clockwise") { session.retryFloor() }
+            }
+            .padding()
+            .background(.regularMaterial, in: .rect(cornerRadius: 12))
+            .padding()
+        } else if let status = session.floorRequest != nil ? LocalizedStringResource("Loading interior…") : session.status {
             HStack {
                 ProgressView().controlSize(.small)
                 Text(status)
