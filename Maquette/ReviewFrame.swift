@@ -126,7 +126,7 @@ enum ReviewFrame {
                 let elapsed = try autoreleasepool {
                     let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
                         cameraMatrix: camera.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
-                        renderers: [scene.renderer], cameraOverride: camera.projection(in: size),
+                        renderers: scene.renderers, cameraOverride: camera.projection(in: size),
                         shadows: scene.activeShadows, sampleCount: scene.sampleCount)
                     let built = CACurrentMediaTime()
                     let frame = try renderer.render(element)
@@ -169,7 +169,7 @@ enum ReviewFrame {
                                              depthUsage: Shadows.requiredDepthUsage)
         let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
             cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
-            renderers: [scene.renderer], cameraOverride: scene.framing.projection(in: size),
+            renderers: scene.renderers, cameraOverride: scene.framing.projection(in: size),
             shadows: scene.activeShadows, sampleCount: scene.sampleCount)
         let image = try renderer.render(element).cgImage
         let bitmap = NSBitmapImageRep(cgImage: image)

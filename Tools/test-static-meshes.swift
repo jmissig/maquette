@@ -7,6 +7,21 @@ import SwiftGLTF
         let parent = SwiftGLTF.Node(name: "Wall", children: [.init(1)], mesh: .init(0), translation: [1, 2, 3])
         let instance = SwiftGLTF.Node(mesh: .init(0), scale: [2, 2, 2])
         let original = Document(nodes: [parent, instance], meshes: [mesh])
+        var candidate = original
+        candidate.materials = [.init(alphaMode: .MASK), .init(alphaMode: .OPAQUE)]
+        precondition(candidate.supportsResidentGeometry)
+        candidate.materials.append(.init(alphaMode: .BLEND))
+        precondition(!candidate.supportsResidentGeometry)
+        candidate = original
+        candidate.extensionsUsed = ["KHR_materials_transmission"]
+        precondition(!candidate.supportsResidentGeometry)
+        candidate = original
+        candidate.extensionsUsed = ["EXT_mesh_gpu_instancing"]
+        precondition(!candidate.supportsResidentGeometry)
+        candidate = Document(nodes: [parent, instance, parent], meshes: [mesh])
+        precondition(!candidate.supportsResidentGeometry)
+        candidate = Document(nodes: [.init(mesh: .init(0), extensions: .init(["EXT_mesh_gpu_instancing": .object([:])]))], meshes: [mesh])
+        precondition(!candidate.supportsResidentGeometry)
         var doc = original
         doc.separateStaticPrimitives()
         precondition(doc.meshes.map(\.primitives) == parts.map { [$0] })

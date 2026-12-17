@@ -1,6 +1,28 @@
 import SwiftGLTF
 
 nonisolated extension SwiftGLTF.Document {
+    var supportsResidentGeometry: Bool {
+        // The direct path uses one visibility bit and one matrix per node.
+        // Fall back for copies sharing an index or ambiguous parentage.
+        guard !extensionsUsed.contains("EXT_mesh_gpu_instancing"),
+              !nodes.contains(where: { $0.extensions?["EXT_mesh_gpu_instancing"] != nil }) else { return false }
+        var children = Set<Int>()
+        for node in nodes {
+            for child in node.children where !children.insert(child.index).inserted { return false }
+        }
+        for scene in scenes {
+            var roots = Set<Int>()
+            for root in scene.nodes where children.contains(root.index) || !roots.insert(root.index).inserted {
+                return false
+            }
+        }
+        return animations.isEmpty && skins.isEmpty && cameras.isEmpty
+            && !extensionsUsed.contains("KHR_lights_punctual")
+            && !extensionsUsed.contains("KHR_materials_transmission")
+            && materials.allSatisfy { $0.alphaMode != .BLEND }
+            && meshes.allSatisfy { $0.primitives.allSatisfy { $0.targets.isEmpty } }
+    }
+
     /// SceneSprockets combines a glTF mesh's primitives, then its PBR builder
     /// packs the combined vertex array once per submesh. Keep static primitives
     /// separate until that path compacts the indices itself. No buffer edits.

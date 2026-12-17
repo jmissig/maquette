@@ -6,6 +6,7 @@ import MetalSprocketsLighting
 import Observation
 import SceneSprockets
 import SceneSprocketsPBR
+import SwiftGLTF
 import SwiftMesh
 import simd
 
@@ -31,7 +32,7 @@ import simd
     var activeShadows: Shadows? { moving ? nil : shadows }
     private var moving = false
     private let shadows = Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
-    let renderer: StablePBRRenderer
+    let renderers: [any MaterialRenderer]
 
     let floors: [Building.Floor]
     private(set) var selectedFloor: Building.Floor?
@@ -47,7 +48,8 @@ import simd
     init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor], hasSurround: Bool) throws {
         self.floors = floors
         selectedFloor = floors.first
-        renderer = StablePBRRenderer(PBRMaterialRenderer(environment: environment, environmentIntensity: 0.62))
+        let pbr = PBRMaterialRenderer(environment: environment, environmentIntensity: 0.62)
+        renderers = [StablePBRRenderer(pbr), ResidentRenderer(lighting: pbr)]
         let pose = try opening.transform()
         let root = SceneGraph.Node(label: "Building")
         root.addChild(house)
@@ -118,6 +120,13 @@ import simd
     }
 
     func attach(_ asset: GLTFAsset, stage: String) throws {
+        if stage == "plants", asset.container.document.supportsResidentGeometry,
+           asset.blendedInstances.isEmpty, !asset.hasTransmission {
+            let resident = ResidentStage(model: asset.model, order: PlantBatch.order)
+            site.addChild(resident.makeNode(label: stage))
+            updateTerrain()
+            return
+        }
         let node = try ModelFile.load(asset).node
         boundPackingScratch(in: node, isPlantStage: stage == "plants")
         let building = stage == "exterior" || stage == "shared"

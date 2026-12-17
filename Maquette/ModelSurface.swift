@@ -15,7 +15,7 @@ struct ModelSurface: View {
         GeometryReader { proxy in
             if proxy.size.width > 0, proxy.size.height > 0 {
                 let compact = proxy.size.width < 600
-                SceneView(scene.graph, pointOfView: scene.camera, renderers: [scene.renderer])
+                SceneView(scene.graph, pointOfView: scene.camera, renderers: scene.renderers)
                     .sceneCamera(matrix: .constant(scene.framing.viewMatrix(in: proxy.size, look: gyro.rotation)),
                                  override: scene.framing.projection(in: proxy.size))
                     .sceneShadows(scene.activeShadows)
