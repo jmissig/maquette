@@ -79,3 +79,6 @@ __pycache__/
 
 # Private model locations and authoring notes (never publish)
 /LOCAL_CONTEXT.md
+
+# Local model packages, including incomplete study exports
+*.maquette/

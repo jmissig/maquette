@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "camera": "Camera",
+  "building": {"shared": ["Shell"], "interior": ["Fitout"]},
+  "floors": [{"id": "roof", "label": "Roof"}, {"id": "entry", "label": "Open", "cutY": 1.4}],
+  "cutaway": {
+    "version": 1,
+    "levels": [{
+      "floor": "entry", "baseY": 0, "lowHeight": 0.3,
+      "rooms": [
+        {"id": "study", "outline": [[-3,2],[0,2],[0,-2],[-3,-2]]},
+        {"id": "hall", "outline": [[0,2],[3,2],[3,-2],[0,-2]]}
+      ],
+      "walls": [
+        {"id": "south-run", "from": [-3,2], "to": [0,2], "left": "study", "right": null,
+         "lower": [{"assembly": "south"}], "hide": ["art"]},
+        {"id": "partition", "from": [0,2], "to": [0,-2], "left": "study", "right": "hall",
+         "lower": ["divider"]}
+      ],
+      "groups": [
+        {"id": "crossbeam", "role": "overhead", "rooms": ["study","hall"], "parts": ["beam"]},
+        {"id": "folding-screen", "role": "obstruction", "rooms": ["hall"], "parts": ["screen"]},
+        {"id": "workstation", "role": "keep", "rooms": ["study"], "parts": ["desk"]}
+      ]
+    }]
+  }
+}

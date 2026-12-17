@@ -3,6 +3,7 @@ import hashlib
 import json
 import math
 import re
+import runpy
 import struct
 import sys
 from pathlib import Path
@@ -111,6 +112,12 @@ def check_objects(stage, nodes, floors, seen):
         require(set(item.get('visibleOn', [])) <= floors, 'unknown floor')
 
 
+def resolve_cutaway(data, recipe, *, authoring=False):
+    # Blender executes these scripts by file path, outside Python's module search path.
+    resolve = runpy.run_path(str(Path(__file__).with_name('cutaway.py')))['resolve']
+    return resolve(data, recipe, authoring=authoring)
+
+
 def check(folder):
     manifest = folder / 'manifest.json'
     require(not manifest.is_symlink(), 'linked manifest')
@@ -167,6 +174,8 @@ def check(folder):
                                 require(uv in (0, 1) and f'TEXCOORD_{uv}' in attrs,
                                         f'{key}: {name} needs unsupported or missing UV {uv}')
         print(key, size, stage['meshNodes'], sorted(channels))
+    if 'cutaway' in data:
+        resolve_cutaway(data, data['cutaway'])
     return data
 
 

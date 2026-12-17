@@ -209,6 +209,8 @@ def main(destination, camera=None, collections=None, ground=None, floors=None, f
             checks['check_static'](doc, stage['objects'])
             nodes = doc['nodes']
         checks['check_objects'](stage, nodes, {f['id'] for f in manifest.get('floors', [])}, object_ids)
+    if 'cutaway' in plan:
+        manifest['cutaway'] = checks['resolve_cutaway'](manifest, plan['cutaway'], authoring=True)
     # A failed export has no manifest and cannot be opened as a finished package.
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2, allow_nan=False) + '\n')
 

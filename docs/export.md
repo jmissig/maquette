@@ -292,6 +292,13 @@ Run the Blender example above with `Tools/fixture-room.py` and `--recipe Tools/f
 and a fresh output. Run the profile-enabled Mac executable with
 `--check-room "$work/Room.maquette" test` to verify picking and shared placements.
 
+### Room cutaways
+
+Use the [cutaway v1 authoring guide](cutaway.md) for optional room footprints,
+wall runs and attachment groups across separately authored stages. Supply
+`cutaway` inline in a building recipe or compile a private sidecar against an
+existing package. These rules do not replace floor visibility or change current rendering.
+
 ### Floors and elevations
 
 Optional manifest fields, shown as a fragment of v1 (other opening fields omitted):
