@@ -65,6 +65,27 @@ Each phase reports upper median / nearest-rank p95 milliseconds for wall, GPU, c
 
 Compare `full` and `motion` for matched wide and close orbits, then `spin` for repeated full turns at two tilts. The harness uses a single offscreen renderer at 2560 × 1440, discards the first four frames of each phase for timing and checks lighting restoration. Each frame waits for GPU completion. Wall time includes that wait; neither it nor GPU time alone is live FPS. Compare app footprint, Metal allocations (not additive to footprint) and the process peak from `time`. Repeat on hardware for gesture responsiveness, peak load and memory pressure.
 
+To isolate motion shading, run these sequentially on a dense full-site model.
+The reference bypasses only the matte approximation, **not** other motion settings.
+The second command fails if no stage took the optimized path. A small or fully
+metallic fixture can legitimately use only PBR.
+
+```sh
+MAQUETTE_REFERENCE=1 "$app" --profile-model "$MODEL" motion
+MAQUETTE_REQUIRE_MATTE=1 "$app" --profile-model "$MODEL" motion
+for ref in 1 0; do
+  MAQUETTE_REFERENCE=$ref MAQUETTE_MOVING=1 "$app" --render-orbit "$MODEL" "$work/wide-$ref.png"
+  MAQUETTE_REFERENCE=$ref MAQUETTE_MOVING=1 MAQUETTE_CLOSE=1 "$app" --render-model "$MODEL" "$work/close-$ref.png"
+  MAQUETTE_REFERENCE=$ref "$app" --render-model "$MODEL" "$work/rest-$ref.png"
+done
+```
+
+Expect subtle changes in motion; inspect foliage edges, wood, glazing and seams.
+The stationary images should match. For separate resolution or MSAA probes,
+prefix a command with `MAQUETTE_HALF=1` (half each dimension) or
+`MAQUETTE_SAMPLES=1`, `2` or `4` (unsupported values use the scene default).
+Check the reported size and sample count; do not use those overrides for the WebGL comparison.
+
 Additional Mac checks (same profiling build; do not run concurrently with timings):
 
 - `"$app" --check-reopen "$MODEL" "$OTHER_MODEL"` alternates two packages four times, checks scene deallocation, and prints post-close footprint, Metal allocation and weak resource probes. Prefix with `MAQUETTE_LOAD_ONLY=1` to isolate importing from drawing. Weak probes sample the shared stage; false can also mean no eligible shared stage. A successful exit checks scene lifetime, **not** absence of retained GPU resources.

@@ -41,6 +41,41 @@ of 3,686,400 pixels). Draw ordering and batching changed, including the handling
 of coplanar surfaces and crossing geometry. The differences are consistent with
 edge/depth ties, not proof of identical material output. Recheck seams on device.
 
+### Motion shading after the resident rollout
+
+A shader control using unlit materials cut wide / close GPU time to about
+10.5 / 8.8 ms. Unlit plants alone got to 16.3 / 21.4 ms. Halving each
+dimension or disabling MSAA helped less than removing lighting. These probes
+changed the image and are not the shipping configuration.
+
+`MotionMatte` reuses resident geometry and approximates daylight only during
+camera motion: a directional diffuse term, sky/ground fill, base color and
+emission, mask coverage and neutral tone mapping. It targets simple, rough,
+nonmetallic foliage and finishes with at least 20,000 placed triangles per
+material per stage (no density threshold on the plant stage). Keep the existing
+visibility, mirrored winding, UV transforms and instance transforms. Materials
+needing other effects stay on PBR; glass still sorts separately. Missing shaders,
+unsupported lighting or a failed split fall back to the existing stage draw.
+The stationary path is unchanged. Recheck eligibility and the vertex/uniform
+layout on dependency updates. Review the approximation again if daylight changes.
+
+[Matched Mac runs](../README.md#profiling-the-renderer) on M4 Pro, 636 full site,
+2560 × 1440, 4× MSAA, same Release profiling binary, alternating paths:
+
+- Previous motion PBR: wide 33.37 / 33.07 ms, close 27.72 / 28.54 ms.
+- Mixed motion: wide 16.83 / 16.79 ms, close 17.48 / 17.41 ms.
+  Six stages took the fast path. GPU medians ~8.7 / 10.8 ms, but framework
+  update still takes ~6 / 5 ms. Four full turns at two tilts: medians
+  19.56, 18.98, 19.17, 18.98 ms; peak process footprint 4.33 GB.
+- Opening, orbit and site stationary PNGs matched the resident baseline exactly.
+  Motion captures differ: mean absolute channel error ~1.88 wide and ~0.87
+  close on an 8-bit scale, with visible shifts in tree highlights. Inspect
+  the transition to full lighting on device; an average can hide local artifacts.
+
+This improves motion by changing shading, **not** by reducing geometry,
+sample count or resolution. It is not identical-quality Safari parity, an
+improvement in peak memory, or a measurement of presented FPS.
+
 ### Upstream texture lifetime (not fixed in normal builds)
 
 SceneSprockets `21adc347`, `GLTFMaterialResource.swift` in `GLTFTextureCache.preload`,

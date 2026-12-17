@@ -13,7 +13,17 @@ import simd
 /// Draw the document through the same graph, camera and renderer as the viewer.
 /// No window capture, desktop interaction or edits to the package are needed.
 enum ReviewFrame {
-    static let size = CGSize(width: 2560, height: 1440)
+    static let size: CGSize = {
+        let scale = ProcessInfo.processInfo.environment["MAQUETTE_HALF"] == "1" ? 0.5 : 1.0
+        return CGSize(width: 2560 * scale, height: 1440 * scale)
+    }()
+
+    static func samples(_ scene: BuildingScene) -> Int {
+        guard let raw = ProcessInfo.processInfo.environment["MAQUETTE_SAMPLES"],
+              let count = Int(raw), [1, 2, 4].contains(count),
+              MTLCreateSystemDefaultDevice()?.supportsTextureSampleCount(count) == true else { return scene.sampleCount }
+        return count
+    }
 
     // Tools/fixture-room.py has five placements of the same cube mesh.
     private static func checkRoom(_ scene: BuildingScene) throws {
@@ -153,7 +163,7 @@ enum ReviewFrame {
                                     let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
                                         cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
                                         renderers: scene.renderers, cameraOverride: scene.projection(for: scene.framing, in: size),
-                                        shadows: scene.activeShadows, sampleCount: scene.sampleCount)
+                                        shadows: scene.activeShadows, sampleCount: samples(scene))
                                     _ = try renderer.render(element)
                                 }
                             }
@@ -232,8 +242,12 @@ enum ReviewFrame {
                     try await profile(scene, mode: args[3], opened: start)
                     exit(0)
                 }
+                if ProcessInfo.processInfo.environment["MAQUETTE_CLOSE"] == "1" {
+                    scene.framing.magnify(6)
+                }
                 if args[1] == "--render-site" { scene.framing.magnify(0.36) }
                 if args[1] == "--render-orbit" { move(&scene.framing) }
+                if ProcessInfo.processInfo.environment["MAQUETTE_MOVING"] == "1" { scene.cameraMoved() }
                 try render(scene, to: output)
                 exit(0)
             } catch { print(error); exit(1) }
@@ -278,7 +292,8 @@ enum ReviewFrame {
                                              depthUsage: Shadows.requiredDepthUsage)
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let printPoses = ProcessInfo.processInfo.environment["MAQUETTE_PRINT_POSES"] == "1"
-        print("mode", mode, "samples", scene.sampleCount)
+        let sampleCount = samples(scene)
+        print("mode", mode, "samples", sampleCount, "size", size)
         let resident = scene.graph.presentation().meshes.filter { $0.material is ResidentSurface }
         for entries in Dictionary(grouping: resident, by: { $0.renderingOrder }).values {
             guard let surface = entries.first?.material as? ResidentSurface,
@@ -326,7 +341,7 @@ enum ReviewFrame {
                     let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
                         cameraMatrix: camera.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
                         renderers: scene.renderers, cameraOverride: scene.projection(for: camera, in: size),
-                        shadows: scene.activeShadows, sampleCount: scene.sampleCount)
+                        shadows: scene.activeShadows, sampleCount: sampleCount)
                     let built = CACurrentMediaTime()
                     let frame = try renderer.render(element)
                     return (built - start, frame.gpuTime, frame.cpuPhaseTimings)
@@ -355,11 +370,20 @@ enum ReviewFrame {
                   "build", summary(build), "update", summary(update), "setup", summary(setup), "encode", summary(encode),
                   "MiB", (FrameMeter.footprint() ?? 0) >> 20, "Metal MiB", renderer.device.currentAllocatedSize >> 20)
         }
+        #if MAQUETTE_PROFILE
+        let stages = resident.compactMap { ($0.material as? ResidentSurface)?.stage }
+        let orders = Set(stages.filter { $0.renderedMatte }.map(\.order))
+        print("Stages with matte draws:", orders.count)
+        if ProcessInfo.processInfo.environment["MAQUETTE_REQUIRE_MATTE"] == "1", orders.isEmpty {
+            throw PackageIssue("Expected motion shading, but no stage used it.")
+        }
+        #endif
     }
 
     private static func move(_ camera: inout OrbitCamera) {
         camera.drag(CGSize(width: -size.width / 3, height: size.height / 10), in: size)
-        camera.reframe(from: CGPoint(x: 1280, y: 720), to: CGPoint(x: 1200, y: 770),
+        camera.reframe(from: CGPoint(x: size.width / 2, y: size.height / 2),
+                       to: CGPoint(x: size.width * 15 / 32, y: size.height * 77 / 144),
                        factor: 1.45, in: size)
     }
 
@@ -369,7 +393,7 @@ enum ReviewFrame {
         let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
             cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
             renderers: scene.renderers, cameraOverride: scene.projection(for: scene.framing, in: size),
-            shadows: scene.activeShadows, sampleCount: scene.sampleCount)
+            shadows: scene.activeShadows, sampleCount: samples(scene))
         let image = try renderer.render(element).cgImage
         let bitmap = NSBitmapImageRep(cgImage: image)
         guard let data = bitmap.representation(using: .png, properties: [:]) else {

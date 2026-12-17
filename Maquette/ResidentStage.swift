@@ -7,6 +7,9 @@ import SceneSprocketsPBR
 import MetalSupport
 import SwiftMesh
 import simd
+#if MAQUETTE_PROFILE
+import Synchronization
+#endif
 
 /// One stage owns its immutable model. Only transforms and a visibility mask
 /// are camera-relative. Shadow casters share compact per-primitive meshes.
@@ -28,11 +31,18 @@ nonisolated final class ResidentStage {
     }
 
     static let motionMask: UInt = 1
+    private let motion: MotionMatte?
+    #if MAQUETTE_PROFILE
+    // Read on the profiling thread only after synchronous frame completion.
+    private let usedMatte = Mutex(false)
+    var renderedMatte: Bool { usedMatte.withLock { $0 } }
+    #endif
     let model: PBRModel
     let order: Int
     private let bounds: [(Int, BoundingBox3D)]
 
     init(model: PBRModel, order: Int) {
+        motion = MotionMatte(model, foliage: order == Self.order(for: "plants"))
         self.model = model
         self.order = order
         var boxes: [Int: BoundingBox3D] = [:]
@@ -42,7 +52,7 @@ nonisolated final class ResidentStage {
         }
         bounds = boxes.map { ($0.key, $0.value) }
         #if MAQUETTE_PROFILE
-        print("resident", order, "nodes", bounds.count, "instances", model.opaqueInstances.count,
+        print("resident", order, "matte", motion?.batchCount ?? 0, "nodes", bounds.count, "instances", model.opaqueInstances.count,
               "batches", model.opaqueBatches.count)
         #endif
     }
@@ -67,6 +77,13 @@ nonisolated final class ResidentStage {
             light.exposure = 1
             light.toneMapping = .none
             light.ambientOcclusion = nil
+        }
+        if context.categoryBitMask == Self.motionMask, !context.outputIsLinear, context.shadow == nil,
+           let fast = motion?.draw(pose: pose, view: view, projection: context.projectionMatrix, lighting: light) {
+            #if MAQUETTE_PROFILE
+            usedMatte.withLock { $0 = true }
+            #endif
+            return fast
         }
         let draw = PBRRenderer(model: model, viewMatrix: view, projectionMatrix: context.projectionMatrix,
                                lighting: light, pose: pose)
