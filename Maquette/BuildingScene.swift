@@ -27,7 +27,7 @@ import simd
     let solar: Building.SolarTable?
     private(set) var sunlight = Sunlight()
     private(set) var lightingError: String?
-    private var hasDirectLight = true
+    private var hasDirectLight = false
     @ObservationIgnored private var editingTime = false
     private var previewingTime = false
 
@@ -73,16 +73,13 @@ import simd
         graph.environment.intensity = sample.fill / sample.sky
         graph.environment.background = .color(SIMD4(SIMD3<Float>(0.80, 0.79, 0.74) * sample.sky, 1))
         sun.content = .light(.directional(color: [1, 0.91, 0.79], intensity: sample.intensity / sample.sky))
-        if sunlight.mode == .overcast {
-            sun.transform = .init(position: [-6, 7, 2], lookingAt: .zero)
-            invalidate()
-        } else {
-            setSun(direction: sample.direction)
-        }
-        updateContactShadows()
+        setSun(direction: sample.direction)
+        updateOcclusion()
     }
 
-    private func updateContactShadows() {
+    private func updateOcclusion() {
+        graph.environment.ambientOcclusion = previewing ? nil
+            : .init(radius: 0.65, intensity: sunlight.mode == .overcast ? 0.6 : 1.15, sampleCount: 20)
         graph.environment.contactShadows = previewing || !hasDirectLight ? nil
             : .init(length: 0.45, thickness: 0.10, strength: 0.7)
     }
@@ -219,9 +216,7 @@ import simd
         camera = .camera(.orthographic(halfHeight: opening.height / 2),
                          label: "Opening", transform: .init(storing: pose))
         root.addChild(camera)
-        sun = .light(.directional(color: [1, 0.91, 0.79], intensity: 3.4),
-                             label: "Soft daylight",
-                             transform: .init(position: [-6, 7, 2], lookingAt: .zero))
+        sun = .light(.directional(color: [1, 0.91, 0.79], intensity: 0), label: "Sun")
         root.addChild(sun)
         graph = SceneGraph(root: root)
         // SceneView configures its drawable and depth attachment before the render
@@ -229,17 +224,15 @@ import simd
         // and private depth targets even when motion suspends the last effect.
         // Neutral settings schedule neither a color adjustment nor bloom.
         graph.postProcessing = .init()
-        graph.environment.background = .color([0.80, 0.79, 0.74, 1])
         graph.environment.toneMapping = .pbrNeutral
-        updateQuality()
+        applySunlight()
     }
 
     // Retain the shadow map but skip caster submission while moving.
     // Keep direct sunlight, environment lighting, geometry and antialiasing.
     private func updateQuality() {
         invalidate()
-        graph.environment.ambientOcclusion = previewing ? nil : .init(radius: 0.65, intensity: 1.15, sampleCount: 20)
-        updateContactShadows()
+        updateOcclusion()
     }
 
     @ObservationIgnored private var restoreLighting: Task<Void, Never>?

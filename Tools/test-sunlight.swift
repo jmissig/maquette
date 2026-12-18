@@ -16,6 +16,9 @@ struct SunlightChecks {
         }
         var light = Sunlight()
         let initial = light.sample(nil)
+        let registeredOvercast = light.sample(try table())
+        precondition(initial.intensity == 0 && initial.fill > 0 && initial.sky == 1)
+        precondition(registeredOvercast.intensity == 0 && registeredOvercast.fill == initial.fill)
         light.fraction = 0
         precondition(light.minute == 300 && light.sample(nil).direction == initial.direction)
         light.mode = .summer

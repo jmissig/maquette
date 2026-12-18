@@ -14,7 +14,7 @@ The floor picker follows the [document’s floor list](docs/export.md#floors-and
 
 ## Lighting
 
-Open Lighting (cloud, sun or snowflake) in the toolbar. **Overcast** keeps the opening light fixed and uses summer geometry. **Summer** and **Winter** share a 5 AM–9 PM slider with clock noon at the center. Switch seasons at the same hour to compare shadows, without moving the camera or changing floors. The clock belongs to the model, not your device.
+Open Lighting (cloud, sun or snowflake) in the toolbar. **Overcast** uses diffuse skylight and subtle shading where surfaces meet, with no direct sun or cast shadows. It shows summer geometry. **Summer** and **Winter** share a 5 AM–9 PM slider with clock noon at the center. Switch seasons at the same hour to compare shadows, without moving the camera or changing floors. The clock belongs to the model, not your device.
 
 While dragging the time slider, the clock follows your finger and each preview frame uses the latest time. Release to see full shading and shadows at that minute. If the camera is also moving, full shading returns when it stops.
 

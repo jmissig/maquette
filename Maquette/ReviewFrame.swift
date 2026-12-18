@@ -132,6 +132,9 @@ enum ReviewFrame {
                 throw PackageIssue("Expected a readable sRGB drawable on the live viewer.")
             }
         }
+        if ProcessInfo.processInfo.environment["MAQUETTE_REQUIRE_CACHE"] == "1" {
+            scene.setSunlight(Sunlight(mode: .summer))
+        }
         let initial = try await settled(after: 0)
         try checkDrawable()
         #if MAQUETTE_PROFILE
@@ -470,6 +473,7 @@ enum ReviewFrame {
             try autoreleasepool { try render(scene, to: url) }
             print(name, reused ? "cached" : "fresh")
         }
+        scene.setSunlight(Sunlight(mode: .summer))
         try await capture("opening", hit: false)
         try await capture("same", hit: true)
         move(&scene.framing)
@@ -607,6 +611,8 @@ enum ReviewFrame {
         let paths = [("start", 1.5), ("wide", 1.5), ("close", 6.0),
                      ("reset", 1.5), ("repeat", 6.0), ("idle", 1.5)]
         let requireCache = ProcessInfo.processInfo.environment["MAQUETTE_REQUIRE_CACHE"] == "1"
+        if requireCache { scene.setSunlight(Sunlight(mode: .summer)) }
+        let direct = scene.sunlight.sample(scene.solar).intensity > 0
         for (phase, zoom) in paths {
             var reused = 0
             var camera = scene.initialCamera
@@ -630,8 +636,8 @@ enum ReviewFrame {
                 let lighting = scene.lightingFrame
                 if lighting.reused { reused += 1 }
                 guard (scene.graph.environment.ambientOcclusion == nil) == moving,
-                      (scene.graph.environment.contactShadows == nil) == moving,
-                      (lighting.shadows == nil) == moving else {
+                      (scene.graph.environment.contactShadows == nil) == (moving || !direct),
+                      (lighting.shadows == nil) == (moving || !direct) else {
                     throw PackageIssue("Lighting did not follow camera motion.")
                 }
                 let mask = scene.projection(for: camera, in: size).categoryBitMask
@@ -730,7 +736,9 @@ enum ReviewFrame {
                 }
             }
             let sample = light.sample(scene.solar)
-            guard (scene.lightingFrame.shadows != nil) == (sample.intensity > 0) else {
+            guard (scene.lightingFrame.shadows != nil) == (sample.intensity > 0),
+                  (scene.graph.environment.contactShadows != nil) == (sample.intensity > 0),
+                  scene.graph.environment.ambientOcclusion != nil else {
                 throw PackageIssue("Unexpected shadow pass for \(name)")
             }
             print(name, light.minute, sample.direction, sample.intensity, scene.graph.statistics.triangleCount)

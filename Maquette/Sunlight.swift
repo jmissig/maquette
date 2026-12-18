@@ -29,7 +29,8 @@ nonisolated struct Sunlight: Equatable {
 
     func sample(_ table: Building.SolarTable?) -> Sample {
         guard mode != .overcast else {
-            return Sample(direction: simd_normalize([-6, 7, 2]), intensity: 3.4, fill: 1, sky: 1)
+            // Broad sky illumination only. Keep the sun node dark, as at night.
+            return Sample(direction: [0, 1, 0], intensity: 0, fill: 2.05, sky: 1)
         }
         let direction: SIMD3<Float>
         if let table {
