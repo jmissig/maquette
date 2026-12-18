@@ -10,6 +10,24 @@ import SceneSprockets
     #endif
     private(set) var settled = false
     @ObservationIgnored private var remaining = 2
+    @ObservationIgnored private var pendingPreview: (() -> Void)?
+
+    // One pending update, not a task per slider event. ScenePresenter calls
+    // updateAtTime on the main actor before taking its next graph snapshot.
+    func previewOnNextFrame(_ apply: @escaping () -> Void) {
+        pendingPreview = apply
+        invalidate()
+    }
+
+    func flushPreview() {
+        let apply = pendingPreview
+        pendingPreview = nil
+        apply?()
+    }
+
+    func sceneView(updateAtTime time: Float, deltaTime: Float) {
+        flushPreview()
+    }
 
     func invalidate() {
         remaining = 2

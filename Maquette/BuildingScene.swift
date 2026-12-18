@@ -28,9 +28,20 @@ import simd
     private(set) var sunlight = Sunlight()
     private(set) var lightingError: String?
     private var hasDirectLight = true
+    @ObservationIgnored private var editingTime = false
+    private var previewingTime = false
+
+    func editTime(_ editing: Bool) {
+        editingTime = editing
+        guard !editing, previewingTime else { return }
+        demand.flushPreview()
+        previewingTime = false
+        updateQuality()
+    }
 
     func setSunlight(_ next: Sunlight) {
         guard next != sunlight else { return }
+        if next.mode != sunlight.mode { editTime(false) }
         lightingError = nil
         if next.mode.season != sunlight.mode.season {
             do {
@@ -41,7 +52,20 @@ import simd
             }
         }
         sunlight = next
-        let sample = next.sample(solar)
+        if editingTime {
+            // The clock tracks every minute. Only touch the graph once per frame.
+            if !previewingTime {
+                previewingTime = true
+                updateQuality()
+            }
+            demand.previewOnNextFrame { [weak self] in self?.applySunlight() }
+        } else {
+            applySunlight()
+        }
+    }
+
+    private func applySunlight() {
+        let sample = sunlight.sample(solar)
         hasDirectLight = sample.intensity > 0
         // Exposure dims baked/unlit landscape paint as well. Compensate the
         // two physical light sources so each still follows its own curve.
@@ -49,7 +73,7 @@ import simd
         graph.environment.intensity = sample.fill / sample.sky
         graph.environment.background = .color(SIMD4(SIMD3<Float>(0.80, 0.79, 0.74) * sample.sky, 1))
         sun.content = .light(.directional(color: [1, 0.91, 0.79], intensity: sample.intensity / sample.sky))
-        if next.mode == .overcast {
+        if sunlight.mode == .overcast {
             sun.transform = .init(position: [-6, 7, 2], lookingAt: .zero)
             invalidate()
         } else {
@@ -59,7 +83,7 @@ import simd
     }
 
     private func updateContactShadows() {
-        graph.environment.contactShadows = moving || !hasDirectLight ? nil
+        graph.environment.contactShadows = previewing || !hasDirectLight ? nil
             : .init(length: 0.45, thickness: 0.10, strength: 0.7)
     }
 
@@ -102,11 +126,12 @@ import simd
 
     func projection(for camera: OrbitCamera, in size: CGSize) -> SceneSprockets.Camera {
         var projection = camera.projection(in: size)
-        if moving { projection.categoryBitMask = ResidentStage.motionMask }
+        if previewing { projection.categoryBitMask = ResidentStage.motionMask }
         return projection
     }
 
-    var lightingFrame: StaticShadows.Frame { shadows.frame(graph: graph, moving: moving || !hasDirectLight) }
+    private var previewing: Bool { moving || previewingTime }
+    var lightingFrame: StaticShadows.Frame { shadows.frame(graph: graph, moving: previewing || !hasDirectLight) }
     private(set) var moving = false
     private let shadows: StaticShadows
     #if MAQUETTE_PROFILE
@@ -211,15 +236,14 @@ import simd
         graph.postProcessing = .init()
         graph.environment.background = .color([0.80, 0.79, 0.74, 1])
         graph.environment.toneMapping = .pbrNeutral
-        setMotionQuality(false)
+        updateQuality()
     }
 
     // Retain the shadow map but skip caster submission while moving.
     // Keep direct sunlight, environment lighting, geometry and antialiasing.
-    private func setMotionQuality(_ moving: Bool) {
-        self.moving = moving
+    private func updateQuality() {
         invalidate()
-        graph.environment.ambientOcclusion = moving ? nil : .init(radius: 0.65, intensity: 1.15, sampleCount: 20)
+        graph.environment.ambientOcclusion = previewing ? nil : .init(radius: 0.65, intensity: 1.15, sampleCount: 20)
         updateContactShadows()
     }
 
@@ -230,13 +254,15 @@ import simd
     func cameraMoved() {
         deadline = .now + .milliseconds(240)
         guard restoreLighting == nil else { return }
-        setMotionQuality(true)
+        moving = true
+        updateQuality()
         restoreLighting = Task { [weak self] in
             while let wake = self?.deadline, wake > .now {
                 do { try await Task.sleep(until: wake, clock: .continuous) } catch { return }
             }
             self?.restoreLighting = nil
-            self?.setMotionQuality(false)
+            self?.moving = false
+            self?.updateQuality()
         }
     }
 

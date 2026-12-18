@@ -16,6 +16,8 @@ The floor picker follows the [document’s floor list](docs/export.md#floors-and
 
 Open Lighting (cloud, sun or snowflake) in the toolbar. **Overcast** keeps the opening light fixed and uses summer geometry. **Summer** and **Winter** share a 5 AM–9 PM slider with clock noon at the center. Switch seasons at the same hour to compare shadows, without moving the camera or changing floors. The clock belongs to the model, not your device.
 
+While dragging the time slider, the clock follows your finger and each preview frame uses the latest time. Release to see full shading and shadows at that minute. If the camera is also moving, full shading returns when it stops.
+
 A [solar table and seasonal tags](docs/export.md#sun-and-seasons) make the comparison site-specific. Without a table, the viewer labels its example sun path as approximate. Untagged objects stay visible in both seasons; snow and leaf removal require authored geometry. This is a visual study, not a measure of indoor illuminance.
 
 ## Camera controls

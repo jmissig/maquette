@@ -3,6 +3,7 @@ import SwiftUI
 
 struct LightingControls: View {
     @Binding var sunlight: Sunlight
+    let editTime: (Bool) -> Void
     let registered: Bool
     let error: String?
     @State private var presented = false
@@ -45,8 +46,11 @@ struct LightingControls: View {
                             Image(systemName: "sunrise")
                         } maximumValueLabel: {
                             Image(systemName: "sunset")
+                        } onEditingChanged: { editing in
+                            editTime(editing)
                         }
                         .accessibilityValue(clock)
+                        .onDisappear { editTime(false) }
                         if !registered {
                             Text("Illustrative sun path. This model has no solar table.")
                                 .font(.footnote).foregroundStyle(.secondary)

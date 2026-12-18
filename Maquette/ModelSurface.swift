@@ -58,6 +58,9 @@ struct ModelSurface: View {
                         if scene.framing.mode == .gyro && phase == .active { await gyro.track() }
                     }
                     .onChange(of: gyro.rotation) { scene.cameraMoved() }
+                    .onChange(of: phase) {
+                        if phase != .active { scene.editTime(false) }
+                    }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Architectural model")
                     .accessibilityHint("Use the camera controls to turn, pan or zoom.")
@@ -71,7 +74,7 @@ struct ModelSurface: View {
                             LightingControls(sunlight: Binding(
                                 get: { scene.sunlight },
                                 set: { scene.setSunlight($0) }
-                            ), registered: scene.solar != nil, error: scene.lightingError)
+                            ), editTime: scene.editTime, registered: scene.solar != nil, error: scene.lightingError)
                             Menu("Camera Controls", systemImage: "rotate.3d") {
                                 Section {
                                     zoomIn

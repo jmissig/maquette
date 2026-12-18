@@ -166,6 +166,39 @@ enum ReviewFrame {
         scene.setSun(direction: [0, 1, 0])
         let relit = try await settled(after: resized)
         print("Lighting settled", relit)
+        var light = Sunlight()
+        light.mode = .summer
+        scene.setSunlight(light)
+        scene.editTime(true)
+        light.fraction = 0.45
+        scene.setSunlight(light)
+        let queued = scene.revision
+        for i in 1...15 {
+            light.fraction = 0.45 + Double(i) / 200
+            scene.setSunlight(light)
+        }
+        guard scene.revision == queued, scene.sunlight == light, scene.lightingFrame.shadows == nil else {
+            throw PackageIssue("Time preview did not coalesce.")
+        }
+        let preview = try await settled(after: relit)
+        guard scene.revision == queued + 1, scene.lightingFrame.shadows == nil else {
+            throw PackageIssue("Expected one preview step while holding the slider.")
+        }
+        try checkDrawable()
+        scene.cameraMoved()
+        light.fraction = 0.5
+        scene.setSunlight(light)
+        scene.editTime(false)
+        guard scene.moving, scene.lightingFrame.shadows == nil else {
+            throw PackageIssue("Slider release interrupted camera motion.")
+        }
+        let released = try await settled(after: preview)
+        guard scene.sunlight == light, (scene.lightingFrame.shadows != nil) == (light.sample(scene.solar).intensity > 0),
+              scene.projection(for: scene.framing, in: size).categoryBitMask == UInt.max else {
+            throw PackageIssue("Time slider failed to restore lighting.")
+        }
+        print("Time preview and release settled", preview, released)
+        scene.setSunlight(Sunlight())
         if let floor = scene.floors.last {
             session.selectFloor(floor)
             for _ in 0..<500 where session.floorRequest != nil {
@@ -174,7 +207,7 @@ enum ReviewFrame {
             guard session.floorRequest == nil, session.floorFailure == nil, scene.selectedFloor == floor else {
                 throw PackageIssue("Live floor request did not complete.")
             }
-            print("Floor settled", try await settled(after: relit), "interior imports", session.importCount)
+            print("Floor settled", try await settled(after: released), "interior imports", session.importCount)
             if let roof = scene.floors.first, roof != floor {
                 let cutIDs = scene.contents.filter { $0.value.info.isBuilding }.mapValues { Set($0.picking.keys) }
                 let imports = session.importCount
@@ -690,7 +723,19 @@ enum ReviewFrame {
         }
         try capture(.overcast, 0.5, "overcast")
         try capture(.summer, 0.5, "summer")
+        scene.editTime(true)
+        var draft = scene.sunlight
+        draft.fraction = 0.65
+        scene.setSunlight(draft)
         try capture(.winter, 0.5, "winter")
+        let switched = scene.revision
+        scene.demand.sceneView(updateAtTime: 1, deltaTime: 0)
+        precondition(scene.revision == switched)
+        scene.editTime(true)
+        draft = scene.sunlight
+        draft.fraction = 0.5 + 5.0 / 18
+        scene.setSunlight(draft)
+        scene.editTime(false)
         try capture(.winter, 0.5 + 5.0 / 18, "winter-17")
         try capture(.winter, 1, "night")
         try capture(.summer, 0.5 + 5.0 / 18, "summer-17")
