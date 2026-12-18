@@ -473,6 +473,22 @@ enum ReviewFrame {
                 try capture("iso-\(i)")
                 scene.framing.mode = .perspective
                 try checkSite()
+                if i == 1 {
+                    let saved = scene.framing
+                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                    let start = CGPoint(x: center.x + size.height * 0.08, y: center.y + size.height * 0.1)
+                    scene.framing.reframe(from: start, to: center, factor: 2, in: size)
+                    let focus = scene.framing.target
+                    print("Perspective pivot", saved.target, "after pan", focus)
+                    try capture("focus")
+                    scene.framing.drag(CGSize(width: -max(size.width, size.height) / 2, height: 0), in: size)
+                    let projected = scene.framing.viewMatrix(in: size).inverse * SIMD4(focus, 1)
+                    guard abs(projected.x) + abs(projected.y) < 0.001, projected.z < 0 else {
+                        throw PackageIssue("Perspective lost the centered subject during orbit.")
+                    }
+                    try capture("turn")
+                    scene.framing = saved
+                }
                 scene.framing.mode = .iso
                 try checkSite()
                 if i == 1, scene.contents["rim"] != nil {

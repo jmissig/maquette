@@ -6,8 +6,9 @@ import simd
 struct CameraChecks {
     // Independent projection: where does a fixed world point land in the viewport?
     static func project(_ world: SIMD3<Float>, _ camera: OrbitCamera, _ size: CGSize) -> SIMD2<Float> {
-        let p = camera.matrix.inverse * SIMD4(world, 1)
-        let scale = Float(size.height) / (2 * camera.halfHeight(in: size))
+        let p = camera.viewMatrix(in: size).inverse * SIMD4(world, 1)
+        let halfHeight = camera.mode.hasDepth ? -p.z / sqrt(3) : camera.halfHeight(in: size)
+        let scale = Float(size.height) / (2 * halfHeight)
         return [Float(size.width / 2) + p.x * scale, Float(size.height / 2) - p.y * scale]
     }
 
@@ -57,9 +58,18 @@ struct CameraChecks {
             model.refinePivot(center: center + [0, 3, 3])
             precondition(simd_almost_equal_elements(model.matrix, panned, 0.0001))
             model.mode = .perspective
-            model.drag(.init(width: 30, height: 50), in: size)
-            model.mode = .iso
             precondition(simd_almost_equal_elements(model.matrix, panned, 0.0001))
+            let focus = model.target
+            let middle = SIMD2<Float>(Float(size.width / 2), Float(size.height / 2))
+            precondition(simd_distance(project(focus, model, size), middle) < 0.002)
+            model.drag(.init(width: 30, height: 50), in: size)
+            let direction = model.matrix.columns.2
+            precondition(simd_distance(project(focus, model, size), middle) < 0.002)
+            model.mode = .iso
+            let leveled = model.matrix.columns.2
+            precondition(abs(leveled.y - 0.5) < 0.00001)
+            precondition(abs(atan2(leveled.x, leveled.z) - atan2(direction.x, direction.z)) < 0.00001)
+            precondition(simd_distance(project(focus, model, size), middle) < 0.002)
             var spin = initial
             for _ in 0..<4 {
                 spin.turnModel(clockwise: .pi / 2)
@@ -80,34 +90,46 @@ struct CameraChecks {
         precondition(world.viewMatrix(in: wide) == world.matrix)
         var camera = initial
         camera.mode = .perspective
-        camera.drag(CGSize(width: 200, height: 100), in: wide)
+        camera.drag(CGSize(width: 300, height: 100), in: wide)
+        var portrait = initial
+        portrait.mode = .perspective
+        portrait.drag(CGSize(width: 300, height: 100), in: tall)
+        precondition(portrait.matrix == camera.matrix)
         precondition(camera.matrix.columns.2.x < 0 && camera.matrix.columns.2.y > 0)
         precondition(simd_distance(project(center, camera, wide), [400, 200]) < 0.001)
         for size in [wide, tall] {
             var view = camera
-            let point = center + SIMD3<Float>(3, 1, 2)
+            let point = center + SIMD3<Float>(1, 0, 0.5)
             for factor: CGFloat in [2, 1, 100, 0.001, 1.5] {
                 let from = project(point, view, size)
                 let to = from + SIMD2<Float>(-31, 16)
                 view.reframe(from: CGPoint(x: CGFloat(from.x), y: CGFloat(from.y)),
                              to: CGPoint(x: CGFloat(to.x), y: CGFloat(to.y)), factor: factor, in: size)
                 precondition(simd_distance(project(point, view, size), to) < 0.002)
+                precondition(abs(view.target.y - center.y) < 0.0001)
                 if factor == 100 { precondition(view.zoom == 8) }
                 if factor == 0.001 { precondition(view.zoom == 0.5) }
             }
             let before = view.matrix
-            view.drag(.init(width: 2 * size.width, height: 0), in: size)
+            view.drag(.init(width: 2 * max(size.width, size.height), height: 0), in: size)
             precondition(simd_almost_equal_elements(view.matrix, before, 0.0001))
             view.orbit(yawBy: 0, tiltBy: .pi)
             precondition(abs(view.matrix.columns.2.y - 1) < 0.00001)
             precondition(abs(simd_determinant(view.matrix) - 1) < 0.00001)
+            view.orbit(yawBy: 0, tiltBy: -.pi)
+            let focus = view.target
+            view.reframe(from: .zero, to: .zero, factor: 2, in: size)
+            precondition(simd_distance(view.target, focus) < view.halfHeight(in: size) * 8)
+            precondition(abs(view.target.y - center.y) < 0.0001)
         }
         // Replacing terrain depth with a more precise house depth must not
         // change the camera pose, even after the user has already moved.
         camera.reframe(from: .init(x: 50, y: 56), to: .init(x: 100, y: 20), factor: 2.5, in: wide)
         let live = camera.matrix
+        let liveEye = camera.viewMatrix(in: wide)
         for delta: Float in [20, -60, 0] {
             camera.refinePivot(center: center + [0, 0, delta])
+            precondition(camera.viewMatrix(in: wide) == liveEye)
             precondition(simd_almost_equal_elements(camera.matrix, live, 0.0001) && camera.zoom == 2.5)
         }
         var reset = initial

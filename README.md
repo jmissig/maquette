@@ -20,6 +20,8 @@ A [solar table and seasonal tags](docs/export.md#sun-and-seasons) make the compa
 
 ## Camera controls
 
+To orbit a room, pan it to the middle of the screen in Iso and choose Perspective. The heading, center and scale at the pivot carry over. A one-finger drag orbits that point, not the point where the drag starts. Two-finger panning moves the pivot horizontally through the model, not up into the air. Pinching uses the same horizontal plane under your fingers, with limited reach near the horizon. Returning to Iso keeps the heading and center and restores the 30° angle.
+
 - **iPad and iPhone:** drag one finger to pan in Iso or 2D, or to orbit in Perspective and Gyro. Slide two fingers to pan and pinch to zoom. In Iso, twist two fingers to turn the model around its vertical axis. The viewing angle stays 30° above level and walls stay upright. Combine all three gestures freely.
 - **Mac:** drag to pan in Iso and 2D or orbit in Perspective. Use a trackpad rotation gesture in Iso to turn the model. Scroll with two fingers or Shift-drag to pan. Pinch, use a mouse wheel or Option-scroll to zoom at the pointer.
 - **Toolbar:** Camera Controls offers Zoom In (⌘=), Zoom Out (⌘−), stepwise turns and movement. The zoom commands work around the center. Reset Framing (⌘0) restores the initial Iso angle and position.
