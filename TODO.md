@@ -6,7 +6,7 @@ Work in order within each dependency chain. Each **Review** calls for human revi
 
 ## 1. Verify the current release on devices and reduce memory use
 
-- [ ] Review the document controls, 2D elevations, mode switching and floor stack on iPad and compact iPhone. Check the revised floor labels, front direction and cut heights on device. Measure floor-switch latency and memory; move expensive section preparation off the UI actor.
+- [ ] Review the document controls, 2D elevations, mode switching and floor stack on iPad and compact iPhone. Check the revised floor labels, front direction and cut heights on device. Record rapid floor toggles for flicker, including the first interior load. Measure tap-to-display latency and memory with the previous building floor retained; move expensive uncached section preparation off the UI actor.
 - [ ] Confirm the signed iOS distribution includes Increased Memory Limit. Record App memory and Headroom during loading and orbit on both devices; don't assume extra memory is available.
 - [ ] Recheck the iPhone 16 Pro exit when loading the full-site model. Get a matching crash or jetsam report before attributing it to memory. Measure peak footprint through the first fully shaded frame, not just model readiness.
 - [ ] Recheck v0.4's dark output and magenta tiles on the M4 iPad Pro with the full-site model and removable floors. Compare the live view with the sRGB reference, then repeat continuous orbit, fast zoom, and stop/start gestures. Check the recording frame by frame, not just the final still.

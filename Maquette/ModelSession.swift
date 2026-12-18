@@ -29,17 +29,20 @@ import Observation
             pendingFloor = floor
             return
         }
+        // Keep the last complete view while the room skin loads. The picker
+        // tracks the latest request; don't draw a sliced exterior in between.
+        if floor.cutY != nil, deferredInterior != nil {
+            pendingFloor = floor
+            floorFailure = nil
+            failedFloor = nil
+            if floorRequest == nil { floorRequest = UUID() }
+            return
+        }
         pendingFloor = nil
+        floorRequest = nil
         scene.selectFloor(floor)
         failedFloor = scene.sectionError == nil ? nil : floor
         floorFailure = scene.sectionError
-        guard scene.selectedFloor?.cutY != nil, deferredInterior != nil else {
-            floorRequest = nil
-            return
-        }
-        // All cut floors share the same room skin. Moving between them
-        // must not cancel and restart an in-flight decode.
-        if floorRequest == nil { floorRequest = UUID() }
     }
 
     func retryFloor() {
@@ -50,9 +53,15 @@ import Observation
         guard floorRequest == id else { return }
         do {
             try await loadInterior()
-        } catch {
             guard !Task.isCancelled, floorRequest == id else { return }
-            if failedFloor == nil { floorFailure = error.localizedDescription }
+            if let pendingFloor { selectFloor(pendingFloor) }
+        } catch {
+            guard floorRequest == id else { return }
+            if !Task.isCancelled {
+                failedFloor = pendingFloor
+                floorFailure = error.localizedDescription
+            }
+            pendingFloor = nil
         }
         if floorRequest == id { floorRequest = nil }
     }

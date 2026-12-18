@@ -175,6 +175,25 @@ enum ReviewFrame {
                 throw PackageIssue("Live floor request did not complete.")
             }
             print("Floor settled", try await settled(after: relit), "interior imports", session.importCount)
+            if let roof = scene.floors.first, roof != floor {
+                let cutIDs = scene.contents.filter { $0.value.info.isBuilding }.mapValues { Set($0.picking.keys) }
+                let imports = session.importCount
+                let camera = scene.framing.matrix
+                let before = scene.demand.frames
+                for next in [roof, floor, roof, floor, roof, floor, roof, floor] {
+                    let start = ContinuousClock.now
+                    session.selectFloor(next)
+                    print("Floor selection", next.id, ContinuousClock.now - start)
+                    guard scene.selectedFloor == next, session.floorRequest == nil,
+                          session.importCount == imports, scene.framing.matrix == camera, !scene.moving,
+                          next != floor || cutIDs.allSatisfy({ key, ids in
+                              scene.contents[key].map { Set($0.picking.keys) == ids } == true
+                          }) else { throw PackageIssue("Floor toggle lost the camera or rebuilt the cut.") }
+                    try await Task.sleep(for: .milliseconds(140))
+                }
+                print("Repeated floors settled", try await settled(after: before))
+                try checkDrawable()
+            }
         }
     }
 
@@ -199,11 +218,13 @@ enum ReviewFrame {
             }
             precondition(hit(-3) && hit(0) != inside && hit(3) == inside)
         }
-        precondition(scene.selectedFloor == upper)
+        precondition(scene.selectedFloor == roof && session.displayedFloor == upper)
+        let original = scene.graph.revision
         checkSkin(inside: false)
         session.failInteriorForTest = true
         await session.fulfillFloorRequest(request)
         precondition(session.floorFailure != nil && session.floorRequest == nil)
+        precondition(session.displayedFloor == roof && scene.graph.revision == original)
         checkSkin(inside: false)
         session.failInteriorForTest = false
         session.retryFloor()
@@ -228,7 +249,8 @@ enum ReviewFrame {
         guard let next = session.floorRequest else { throw PackageIssue("Missing next request.") }
         let pending = try await start(next)
         session.selectFloor(lower)
-        precondition(session.floorRequest == next)
+        precondition(session.floorRequest == next && session.displayedFloor == lower)
+        precondition(scene.selectedFloor == roof && scene.graph.revision == original)
         scene.framing.turnModel(clockwise: 0.2)
         let camera = scene.framing.matrix
         let imports = session.importCount

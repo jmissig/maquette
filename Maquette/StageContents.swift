@@ -33,7 +33,7 @@ final class StageContents {
     let handles: [Int: Placement]
     private let graphMeshes: [PBRModel.Primitive.Key: MetalMesh]
     let root = SceneGraph.Node()
-    private(set) var picking: [SceneGraph.Node.ID: Placement] = [:]
+    var picking: [SceneGraph.Node.ID: Placement] { current?.picking ?? [:] }
 
     init(_ model: PBRModel, stage: Building.Stage, order: Int) throws {
         info = stage
@@ -73,7 +73,7 @@ final class StageContents {
         }
     }
 
-    struct Edit {
+    struct Edit: Equatable {
         var hiddenRooms: Set<String> = []
         var highlight: Placement.Selection?
         var translucent: Set<Placement.Selection> = []
@@ -100,12 +100,15 @@ final class StageContents {
         let highlight, translucent: Bool
     }
 
-    // Retain at most one expanded graph mesh per primitive, only while used.
-    private var expanded: [PBRModel.Primitive.Key: MetalMesh] = [:]
+    private var current: Snapshot?
+    private var previous: Snapshot?
 
     struct Snapshot {
+        let floor: Building.Floor?
+        let edit: Edit
+        let season: Building.Season
+        let group = SceneGraph.Node()
         var expanded: [PBRModel.Primitive.Key: MetalMesh] = [:]
-        var children: [SceneGraph.Node] = []
         var picking: [SceneGraph.Node.ID: Placement] = [:]
     }
 
@@ -121,7 +124,10 @@ final class StageContents {
     }
 
     func prepare(_ edit: Edit, floor: Building.Floor?, season: Building.Season) throws -> Snapshot {
-        var result = Snapshot()
+        if let previous, previous.floor == floor, previous.edit == edit, previous.season == season {
+            return previous
+        }
+        var result = Snapshot(floor: floor, edit: edit, season: season)
         var variants: [Variant: PBRMaterial] = [:]
         var sectionOrder = order + 1
         var sectionVertices = 0
@@ -183,7 +189,7 @@ final class StageContents {
                 }
                 if section == nil && finish.isBlended && !item.material.isBlended {
                     let id = item.primitive.key
-                    surfaceMesh = result.expanded[id] ?? expanded[id] ?? Self.graphMesh(item.primitive, full: true)
+                    surfaceMesh = result.expanded[id] ?? current?.expanded[id] ?? Self.graphMesh(item.primitive, full: true)
                     result.expanded[id] = surfaceMesh
                 }
             }
@@ -217,7 +223,7 @@ final class StageContents {
                 builder.addInstance(item.primitive, material: finish, node: item.nodeIndex,
                                     instanceMatrix: item.instanceMatrix)
             }
-            result.children.append(node)
+            result.group.addChild(node)
             result.picking[node.id] = handle
         }
         if !opaque.isEmpty {
@@ -234,9 +240,24 @@ final class StageContents {
     }
 
     func publish(_ snapshot: Snapshot) {
-        root.removeAllChildren()
-        for node in snapshot.children { root.addChild(node) }
-        picking = snapshot.picking
-        expanded = snapshot.expanded
+        // Publish a whole subtree. Keep one alternate building floor, never a
+        // second landscape or a history of edits, lighting changes or cuts.
+        if previous?.group === snapshot.group {
+            current?.group.isVisible = false
+            snapshot.group.isVisible = true
+            previous = current
+        } else {
+            previous?.group.removeFromParent()
+            if let current, info.isBuilding, current.floor != snapshot.floor,
+               current.edit == snapshot.edit, current.season == snapshot.season {
+                current.group.isVisible = false
+                previous = current
+            } else {
+                current?.group.removeFromParent()
+                previous = nil
+            }
+            root.addChild(snapshot.group)
+        }
+        current = snapshot
     }
 }
