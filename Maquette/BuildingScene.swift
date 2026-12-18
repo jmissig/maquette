@@ -71,10 +71,18 @@ import simd
         // two physical light sources so each still follows its own curve.
         graph.environment.exposure = sample.sky
         graph.environment.intensity = sample.fill / sample.sky
-        graph.environment.background = .color(SIMD4(SIMD3<Float>(0.80, 0.79, 0.74) * sample.sky, 1))
         sun.content = .light(.directional(color: [1, 0.91, 0.79], intensity: sample.intensity / sample.sky))
         setSun(direction: sample.direction)
         updateOcclusion()
+    }
+
+    func setBackdrop(dark: Bool) {
+        if case .environment = graph.environment.background { return }
+        let grey: Float = dark ? 0.034 : 0.81
+        let color = SIMD4<Float>(grey, grey, grey, 1)
+        if case let .color(current) = graph.environment.background, current == color { return }
+        graph.environment.background = .color(color)
+        invalidate()
     }
 
     private func updateOcclusion() {
@@ -198,12 +206,12 @@ import simd
     }
 
     init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor], hasSurround: Bool,
-         solar: Building.SolarTable?) throws {
+         solar: Building.SolarTable?, skybox: Skybox?) throws {
         self.solar = solar
         self.floors = floors
         selectedFloor = floors.first
         let pbr = PBRMaterialRenderer(environment: environment, environmentIntensity: 0.62)
-        shadows = StaticShadows(pbr: StablePBRRenderer(pbr), resident: ResidentRenderer(lighting: pbr))
+        shadows = StaticShadows(pbr: StablePBRRenderer(pbr, skybox: skybox), resident: ResidentRenderer(lighting: pbr))
         let pose = try opening.transform()
         let root = SceneGraph.Node(label: "Building")
         root.addChild(house)
@@ -225,6 +233,11 @@ import simd
         // Neutral settings schedule neither a color adjustment nor bloom.
         graph.postProcessing = .init()
         graph.environment.toneMapping = .pbrNeutral
+        if skybox != nil {
+            graph.environment.background = .environment()
+        } else {
+            setBackdrop(dark: false)
+        }
         applySunlight()
     }
 

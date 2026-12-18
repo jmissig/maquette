@@ -2,6 +2,8 @@
 
 A native architectural model viewer for iPad, iPhone and Mac. Open a [Maquette package](docs/export.md) to start in Iso with the document’s framing.
 
+The neutral grey backdrop follows Light and Dark Mode. A document with a [skybox](docs/export.md#skyboxes) shows its panorama instead in every view, aligned to true north. Turning changes your view of the horizon; panning and zooming do not move it.
+
 ## Exploring a document
 
 On iPad and iPhone, tap the model to hide the controls for a full-screen view. Tap again to bring them back without changing your camera or floor.

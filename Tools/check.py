@@ -27,6 +27,34 @@ def check_solar(table):
                     and 0 <= pair[0] <= 360 and -90 <= pair[1] <= 90, 'invalid azimuth/elevation')
 
 
+def skybox_digest(f):
+    digest = hashlib.sha256()
+    for block in iter(lambda: f.read(1024 * 1024), b''):
+        digest.update(block)
+    return digest.hexdigest()
+
+
+def check_skybox(data, path):
+    sky = data['skybox']
+    require(isinstance(sky, dict) and sky.get('file') == 'skybox.png', 'invalid skybox filename')
+    center = sky.get('centerBearing')
+    solar = data.get('solar', {})
+    north = sky.get('north', solar.get('north', 0))
+    require(type(center) in (int, float) and 0 <= center < 360, 'invalid skybox bearing')
+    require(type(north) in (int, float) and -360 <= north <= 360, 'invalid skybox north')
+    require(not solar or north == solar.get('north', 0), 'conflicting solar north')
+    require(not path.is_symlink() and path.is_file() and path.stat().st_size <= 128 * 1024**2,
+            'expected a regular skybox PNG up to 128 MiB')
+    with path.open('rb') as f:
+        header = f.read(26)
+        require(len(header) == 26 and header[:16] == b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'
+                and header[24] == 8 and header[25] in (2, 6), 'expected an 8-bit RGB or RGBA PNG')
+        width, height = struct.unpack('>II', header[16:24])
+        require(1 <= height <= 4096 and width == 2 * height, 'expected a 2:1 skybox up to 8192 × 4096')
+        f.seek(0)
+        require(skybox_digest(f) == sky.get('sha256'), 'skybox hash mismatch')
+
+
 def check_floors(floors):
     require(isinstance(floors, list), 'expected an ordered floor list')
     ids = set()
@@ -127,6 +155,8 @@ def check(folder):
     require(type(yaw) in (int, float) and -360 <= yaw <= 360, 'invalid front yaw')
     if 'solar' in data:
         check_solar(data['solar'])
+    if 'skybox' in data:
+        check_skybox(data, folder / 'skybox.png')
     check_floors(data.get('floors', []))
     floors = {f['id'] for f in data.get('floors', [])}
     ids = set()

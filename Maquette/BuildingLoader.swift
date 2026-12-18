@@ -29,6 +29,14 @@ nonisolated enum BuildingLoader {
         return try read(url, Building.read(from:))
     }
 
+    @concurrent static func skybox(_ manifest: Building, at url: URL) async throws -> Skybox? {
+        guard let sky = manifest.skybox else { return nil }
+        let data = try read(url) { try sky.bytes(in: $0) }
+        try Task.checkCancellation()
+        let north = manifest.solar?.north ?? sky.north ?? 0
+        return try Skybox(data: data, offset: (north - sky.centerBearing) / 360)
+    }
+
     @concurrent static func asset(_ stage: Building.Stage, at url: URL) async throws -> GLTFAsset {
         guard let device = MTLCreateSystemDefaultDevice() else { throw PackageIssue("Metal unavailable.") }
         // Hash against the original manifest even if iCloud replaces a file between stages.

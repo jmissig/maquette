@@ -105,6 +105,7 @@ enum ReviewFrame {
                               styleMask: [.borderless], backing: .buffered, defer: false)
         let surface = ModelSurface(scene: scene, session: session, showDebug: true)
             .environment(\.scenePhase, .active)
+        window.appearance = NSAppearance(named: .aqua)
         window.contentView = NSHostingView(rootView: surface)
         window.orderBack(nil)
         defer { window.orderOut(nil) }
@@ -135,7 +136,20 @@ enum ReviewFrame {
         if ProcessInfo.processInfo.environment["MAQUETTE_REQUIRE_CACHE"] == "1" {
             scene.setSunlight(Sunlight(mode: .summer))
         }
-        let initial = try await settled(after: 0)
+        var initial = try await settled(after: 0)
+        if case let .color(light) = scene.graph.environment.background {
+            window.appearance = NSAppearance(named: .darkAqua)
+            initial = try await settled(after: initial)
+            guard case let .color(dark) = scene.graph.environment.background,
+                  dark.x < light.x, dark.x == dark.y, dark.y == dark.z else {
+                throw PackageIssue("Backdrop did not follow Dark Mode.")
+            }
+            window.appearance = NSAppearance(named: .aqua)
+            initial = try await settled(after: initial)
+            guard case let .color(restored) = scene.graph.environment.background, restored == light else {
+                throw PackageIssue("Backdrop did not return to Light Mode.")
+            }
+        }
         try checkDrawable()
         #if MAQUETTE_PROFILE
         let beforeOrbit = scene.completedReplays
@@ -319,7 +333,7 @@ enum ReviewFrame {
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--render-background", "--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 if args[1] == "--check-floors" {
@@ -383,6 +397,10 @@ enum ReviewFrame {
                 guard let scene = session.scene else { throw PackageIssue("No scene loaded.") }
                 if ["--render-model", "--render-site", "--render-lighting", "--check-shadows"].contains(args[1]) {
                     scene.framing.mode = .reference
+                }
+                if args[1] == "--render-background" {
+                    try renderBackground(scene, to: output)
+                    exit(0)
                 }
                 if args[1] == "--render-lighting" {
                     try renderLighting(scene, to: output)
@@ -713,6 +731,25 @@ enum ReviewFrame {
                        factor: 1.45, in: size)
     }
 
+    private static func renderBackground(_ scene: BuildingScene, to output: URL) throws {
+        func capture(_ name: String, look: simd_quatf = .init(real: 1, imag: .zero)) throws {
+            let path = output.deletingPathExtension().appendingPathExtension(name + ".png")
+            try autoreleasepool { try render(scene, to: path, look: look) }
+        }
+        scene.setBackdrop(dark: false)
+        try capture("light")
+        scene.setBackdrop(dark: true)
+        try capture("dark")
+        for face in Elevation.allCases {
+            scene.framing.mode = .elevation(face)
+            try capture(face.rawValue.lowercased())
+        }
+        scene.framing.mode = .perspective
+        try capture("perspective")
+        scene.framing.mode = .gyro
+        try capture("gyro", look: simd_quatf(angle: .pi / 2, axis: [0, 1, 0]))
+    }
+
     private static func renderLighting(_ scene: BuildingScene, to output: URL) throws {
         let camera = scene.framing.matrix
         let floor = scene.selectedFloor
@@ -766,12 +803,13 @@ enum ReviewFrame {
         guard count == scene.graph.statistics.triangleCount else { throw PackageIssue("Geometry did not restore.") }
     }
 
-    private static func render(_ scene: BuildingScene, to output: URL) throws {
+    private static func render(_ scene: BuildingScene, to output: URL,
+                               look: simd_quatf = .init(real: 1, imag: .zero)) throws {
         let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
                                              depthUsage: Shadows.requiredDepthUsage)
         let lighting = scene.lightingFrame
         let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,
-            cameraMatrix: scene.framing.viewMatrix(in: size), aspectRatio: Float(size.width / size.height),
+            cameraMatrix: scene.framing.viewMatrix(in: size, look: look), aspectRatio: Float(size.width / size.height),
             renderers: lighting.renderers, cameraOverride: scene.projection(for: scene.framing, in: size),
             shadows: lighting.shadows, sampleCount: samples(scene))
         let image = try renderer.render(element).cgImage

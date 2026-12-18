@@ -235,6 +235,36 @@ Read manifest.json last in the export process, first in the viewer. Geometry is 
 
 Only render-enabled meshes from the requested collections participate. The current input adapter maps skin68 site/both/rooms to exterior/shared/interior; missing means both. This legacy tag is not a runtime requirement. Export no arbitrary custom properties. Neither Blender display names nor node order is a persistent ID. Before full document support add origin/north, bounds, revision, resource policy and required-stage semantics. Keep private paths out of public manifests.
 
+### Skyboxes
+
+Attach a panorama to a **new** package after export. No Blender edit or solar table is required.
+
+```sh
+python3 Tools/skybox.py House.maquette horizon.png View.maquette --center-bearing 90
+```
+
+Supply a full 360° × 180° equirectangular, 8-bit sRGB PNG (RGB or opaque RGBA, 2:1,
+up to 8192 × 4096 and 128 MiB). Top is zenith, middle is the level horizon, bottom
+is nadir. Bearings increase clockwise to the right. Here the center faces east,
+so the left quarter faces north, the right quarter south, and the seam west.
+Use 0 for a north-centered image. Bake orientation into pixels, not EXIF.
+Prefer 4096 × 2048 on mobile; include the ground below the horizon for overhead views.
+
+The optional manifest object `skybox` has `file` (always `skybox.png`), `sha256`
+(lowercase hex digest of that file), `centerBearing` (true degrees in [0, 360)) and
+optional `north` (true bearing of model −Z, −360…360). Pass `--north` for a rotated
+site without a solar table. Otherwise the viewer uses `solar.north`, defaulting to
+zero. If both are supplied they must agree; frontYaw is independent. A ray with
+model bearing atan2(x, −z) in degrees samples horizontal fraction
+`0.5 + (bearing + north - centerBearing) / 360`, wrapped at the seam.
+
+The panorama is a background, not a light or a mesh. It follows camera rotation,
+including Gyro, without translation or parallax. Orthographic views use a 60°
+vertical field for the background only; a plan looks straight down. Without a
+skybox, a neutral grey follows system appearance. Use the Debug Mac executable
+with `--render-background View.maquette /tmp/example.png` for light, dark, plan,
+four elevations, Perspective and simulated Gyro reference frames.
+
 ### Sun and seasons
 
 The optional v1 recipe field `solar` is copied into the manifest. It contains:

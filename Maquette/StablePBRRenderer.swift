@@ -10,7 +10,12 @@ nonisolated final class StablePBRRenderer: MaterialRenderer, PrePassRenderer, Ba
     private let plants = PlantBatch()
     private let pbr: PBRMaterialRenderer
 
-    init(_ pbr: PBRMaterialRenderer) { self.pbr = pbr }
+    private let skybox: Skybox?
+
+    init(_ pbr: PBRMaterialRenderer, skybox: Skybox?) {
+        self.pbr = pbr
+        self.skybox = skybox
+    }
 
     static func == (lhs: StablePBRRenderer, rhs: StablePBRRenderer) -> Bool { lhs === rhs }
 
@@ -38,6 +43,6 @@ nonisolated final class StablePBRRenderer: MaterialRenderer, PrePassRenderer, Ba
     }
 
     func makeBackgroundElement(context: RenderContext) throws -> AnyElement? {
-        try pbr.makeBackgroundElement(context: context)
+        skybox?.draw(context)
     }
 }

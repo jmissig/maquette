@@ -196,6 +196,8 @@ def build(base, scene, destination, rim=None, retain_ground=None, solar=None, sn
     require(len(files) == len(source['stages']) and set(SITE) <= files.keys(), 'missing or duplicate stage')
     require(destination.suffix == '.maquette', 'expected a new .maquette package')
     destination.mkdir()
+    if 'skybox' in manifest:
+        shutil.copyfile(base / 'skybox.png', destination / 'skybox.png')
     stages = []
     for stage in manifest['stages']:
         if stage['id'] not in ('exterior', 'shared', 'interior'):

@@ -13,6 +13,7 @@ struct ModelSurface: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var gyro = GyroLook()
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var phase
     @State private var meter = FrameMeter()
 
@@ -47,6 +48,7 @@ struct ModelSurface: View {
                     // Both shading paths output linear RGB, just like the offscreen renderer.
                     .metalColorPixelFormat(.bgra8Unorm_srgb)
                     .metalIsPaused(phase != .active || (!scene.moving && scene.demand.settled))
+                    .onChange(of: colorScheme, initial: true) { scene.setBackdrop(dark: colorScheme == .dark) }
                     .onChange(of: inputs, initial: true) { scene.demand.invalidate() }
                     .onChange(of: scene.framing.matrix) { scene.cameraMoved() }
                     .onChange(of: scene.framing.zoom) { scene.cameraMoved() }

@@ -153,6 +153,8 @@ def main():
         return
     require(out.suffix == '.maquette', 'expected a new .maquette path')
     out.mkdir()
+    if 'skybox' in manifest:
+        shutil.copyfile(args.source / 'skybox.png', out / 'skybox.png')
     for stage in manifest['stages']:
         shutil.copyfile(args.source / stage['file'], out / stage['file'])
     manifest['cutaway'] = rules

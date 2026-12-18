@@ -1,9 +1,12 @@
+import hashlib
 import json
+import struct
+import zlib
 import tempfile
 import unittest
 from pathlib import Path
 
-from check import check, check_floors, check_objects, check_solar, check_static
+from check import check, check_floors, check_objects, check_skybox, check_solar, check_static
 from ground import light_paint
 from recipe import matching_frame, validate
 from uv import compact
@@ -35,6 +38,29 @@ class ExportTests(unittest.TestCase):
                 check_objects(dict(objects=[dict(chair, **change)]), nodes, {'ground'}, set())
         with self.assertRaises(ValueError):
             check_objects(dict(objects=[chair, dict(chair, node=2)]), nodes, {'ground'}, set())
+
+    def test_skybox(self):
+        def chunk(key, data):
+            return struct.pack('>I', len(data)) + key + data + struct.pack('>I', zlib.crc32(key + data))
+
+        def image(width):
+            header = struct.pack('>IIBBBBB', width, 1, 8, 2, 0, 0, 0)
+            return (bytes.fromhex('89504e470d0a1a0a') + chunk(b'IHDR', header)
+                    + chunk(b'IDAT', zlib.compress(bytes(1 + 3 * width))) + chunk(b'IEND', b''))
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'skybox.png'
+            path.write_bytes(image(2))
+            sky = dict(file=path.name, centerBearing=90, sha256=hashlib.sha256(image(2)).hexdigest())
+            check_skybox(dict(skybox=sky), path)
+            check_skybox(dict(skybox=sky, solar=dict(north=45)), path)
+            for change in (dict(file='../skybox.png'), dict(centerBearing=360), dict(centerBearing=False),
+                           dict(north=-361), dict(north=0), dict(sha256='0' * 64)):
+                with self.assertRaises(ValueError):
+                    check_skybox(dict(skybox=dict(sky, **change), solar=dict(north=45)), path)
+            path.write_bytes(image(3))
+            with self.assertRaises(ValueError):
+                check_skybox(dict(skybox=dict(sky, sha256=hashlib.sha256(image(3)).hexdigest())), path)
 
     def test_solar(self):
         table = dict(step=60, summer=[[180, 65]] * 25, winter=[[180, 20]] * 25)

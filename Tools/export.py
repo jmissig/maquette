@@ -189,6 +189,8 @@ def main(destination, camera=None, collections=None, ground=None, floors=None, f
     if not (building_from or stages['exterior'] or stages['shared']):
         raise ValueError('No eligible geometry')
     out.mkdir()
+    if 'skybox' in manifest:
+        shutil.copyfile(source / 'skybox.png', out / 'skybox.png')
     payloads = [write_stage(out, role, objects, paint) for role, objects in stages.items() if objects]
     for stage in manifest.get('stages', []):
         if stage['id'] == 'ground':

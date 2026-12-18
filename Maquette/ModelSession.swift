@@ -149,6 +149,7 @@ import Observation
         let daylight = Daylight.environment
         let manifest = try await BuildingLoader.manifest(at: url)
         try Task.checkCancellation()
+        async let skybox = BuildingLoader.skybox(manifest, at: url)
         let lastBuilding = manifest.openingStages.last { $0.id == "shared" || $0.id == "exterior" }
         for stage in manifest.openingStages {
             switch stage.id {
@@ -169,9 +170,11 @@ import Observation
                 model = scene
             } else {
                 let environment = try await daylight.value
+                let panorama = try await skybox
                 try Task.checkCancellation()
                 model = try BuildingScene(manifest.opening, environment: environment, floors: manifest.floors ?? [],
-                                          hasSurround: manifest.stages.contains { $0.id == "surround" }, solar: manifest.solar)
+                                          hasSurround: manifest.stages.contains { $0.id == "surround" }, solar: manifest.solar,
+                                          skybox: panorama)
             }
             try autoreleasepool { try model.attach(asset, stage: stage) }
             if stage.id == "ground" { groundTime = .now - start }

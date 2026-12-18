@@ -55,6 +55,26 @@ nonisolated struct Building: Decodable {
 
     let solar: SolarTable?
 
+    nonisolated struct Panorama: Decodable {
+        let file, sha256: String
+        let centerBearing: Float
+        let north: Float?
+
+        func bytes(in folder: URL) throws -> Data {
+            guard file == "skybox.png" else { throw PackageIssue("Invalid skybox filename.") }
+            let url = try Building.regularFile(file, in: folder)
+            guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                  size <= 128 * 1024 * 1024 else { throw PackageIssue("Skybox exceeds 128 MiB.") }
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            guard SHA256.hash(data: data).map({ ($0 < 16 ? "0" : "") + String($0, radix: 16) }).joined() == sha256 else {
+                throw PackageIssue("Skybox differs from its manifest. Finish syncing or re-export.")
+            }
+            return data
+        }
+    }
+
+    let skybox: Panorama?
+
     nonisolated struct Object: Decodable, Hashable {
         let node: Int
         let id: String?
@@ -100,6 +120,11 @@ nonisolated struct Building: Decodable {
         let building = try JSONDecoder().decode(Self.self, from: data)
         guard building.version == 1 else { throw PackageIssue("Unsupported Maquette version \(building.version).") }
         _ = try building.opening.transform()
+        if let sky = building.skybox {
+            guard (0..<360).contains(sky.centerBearing), (-360...360).contains(sky.north ?? 0),
+                  building.solar == nil || sky.north == nil || sky.north == (building.solar?.north ?? 0)
+            else { throw PackageIssue("Invalid skybox bearing or conflicting solar north.") }
+        }
         if let floors = building.floors {
             var ids = Set<String>()
             for (index, floor) in floors.enumerated() {
