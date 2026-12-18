@@ -209,7 +209,7 @@ enum ReviewFrame {
             }
             print("Floor settled", try await settled(after: released), "interior imports", session.importCount)
             if let roof = scene.floors.first, roof != floor {
-                let cutIDs = scene.contents.filter { $0.value.info.isBuilding }.mapValues { Set($0.picking.keys) }
+                let cutIDs = scene.contents.mapValues { Set($0.picking.keys) }
                 let imports = session.importCount
                 let camera = scene.framing.matrix
                 let before = scene.demand.frames
@@ -252,6 +252,7 @@ enum ReviewFrame {
             precondition(hit(-3) && hit(0) != inside && hit(3) == inside)
         }
         precondition(scene.selectedFloor == roof && session.displayedFloor == upper)
+        let outside = scene.contents["exterior"]?.picking.keys
         let original = scene.graph.revision
         checkSkin(inside: false)
         session.failInteriorForTest = true
@@ -291,10 +292,24 @@ enum ReviewFrame {
         await pending.value
         precondition(session.floorFailure == nil && scene.selectedFloor == lower && scene.framing.matrix == camera)
         checkSkin(inside: true)
+        precondition(scene.contents["interior"]?.root.children.count == 1)
+        precondition(scene.contents["exterior"]?.picking.keys == outside)
+        let staticIDs = scene.contents.filter { stage in
+            stage.value.handles.values.allSatisfy { $0.object?.seasons == nil }
+        }.mapValues { Set($0.picking.keys) }
+        session.selectFloor(roof)
+        var winter = Sunlight()
+        winter.mode = .winter
+        scene.setSunlight(winter)
+        session.selectFloor(lower)
+        for (key, ids) in staticIDs {
+            precondition(scene.contents[key].map { Set($0.picking.keys) == ids } == true)
+        }
         for floor in [roof, upper, lower, roof] {
             session.selectFloor(floor)
             precondition(session.floorRequest == nil && session.importCount == imports)
             checkSkin(inside: floor != roof)
+            precondition(scene.contents["exterior"]?.picking.keys == outside)
         }
         print("Early selection, retry, cancellation, camera, skin picking and reuse passed.")
     }

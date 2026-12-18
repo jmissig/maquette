@@ -16,6 +16,10 @@ transmissive materials in the earlier parcel export) still uses the original gra
 glass-cache safeguards until the pinned dependencies no longer need them.
 
 Stage edits are transactional and rebuild placement lists for affected stages only.
+Each stage retains at most one alternate floor snapshot, sharing geometry and
+textures. Site snapshots compare the authored membership sets rather than floor
+names. Only seasonal stages key on season. An inactive building skin waits until
+it is needed, then compares its own snapshot against the latest edits and floor.
 They retain flattened world transforms, not an editable rig. Floor crossings alone
 need new clipped vertices. A graph hit resolves to the selection independently of
 the camera mask. See the [object contract](export.md#optional-static-object-metadata).

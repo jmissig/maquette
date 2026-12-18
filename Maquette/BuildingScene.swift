@@ -147,8 +147,12 @@ import simd
     private var exterior: SceneGraph.Node?
     private var interior: SceneGraph.Node?
 
+    private func usesInterior(on floor: Building.Floor?) -> Bool {
+        floor?.cutY != nil && interior != nil
+    }
+
     private func updateSkin() {
-        let inside = selectedFloor?.cutY != nil && interior != nil
+        let inside = usesInterior(on: selectedFloor)
         exterior?.isVisible = !inside
         interior?.isVisible = inside
     }
@@ -172,18 +176,9 @@ import simd
 
     private func update(_ edit: StageContents.Edit, floor: Building.Floor?, season: Building.Season) throws {
         var pending: [(StageContents, StageContents.Snapshot)] = []
-        let rooms = edits.hiddenRooms.symmetricDifference(edit.hiddenRooms)
-        let changed = edits.hiddenLayers.symmetricDifference(edit.hiddenLayers)
+        let inactive = usesInterior(on: floor) ? "exterior" : "interior"
         for stage in contents.values {
-            guard stage.changesSection(from: selectedFloor, to: floor) || stage.handles.values.contains(where: {
-                if season != sunlight.mode.season, $0.object?.seasons != nil { return true }
-                if let membership = $0.object?.rooms, !rooms.isDisjoint(with: membership) { return true }
-                if let layers = $0.object?.layers, !changed.isDisjoint(with: layers) { return true }
-                guard let key = $0.selection else { return false }
-                return edits.offsets[key] != edit.offsets[key]
-                    || edits.translucent.contains(key) != edit.translucent.contains(key)
-                    || (edits.highlight == key) != (edit.highlight == key)
-            }) else { continue }
+            guard stage.label != inactive, stage.needsUpdate(edit, floor: floor, season: season) else { continue }
             pending.append((stage, try stage.prepare(edit, floor: floor, season: season)))
         }
         for (stage, snapshot) in pending { stage.publish(snapshot) }
@@ -198,9 +193,9 @@ import simd
             sectionError = error.localizedDescription
             return
         }
-        section.apply(cutY: floor.cutY, to: fallback)
         selectedFloor = floor
         updateSkin()
+        section.apply(cutY: floor.cutY, to: fallback)
         updateTerrain()
         invalidate()
     }
@@ -300,7 +295,11 @@ import simd
         if let order = ResidentStage.order(for: stage), asset.container.document.supportsResidentGeometry,
            !asset.hasTransmission {
             let storage = try StageContents(asset.model, stage: info, order: order)
-            storage.publish(try storage.prepare(edits, floor: selectedFloor, season: sunlight.mode.season))
+            // While loading a deferred interior the complete roof is still
+            // displayed. Its first snapshot should be the requested cut.
+            if stage != "interior" || selectedFloor?.cutY != nil {
+                storage.publish(try storage.prepare(edits, floor: selectedFloor, season: sunlight.mode.season))
+            }
             contents[stage] = storage
             node = storage.root
         } else {

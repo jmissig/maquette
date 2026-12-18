@@ -16,6 +16,7 @@ final class FloorSection {
         guard let cutY else { return }
         var stack = [house]
         while let node = stack.popLast() {
+            guard node.isVisible else { continue }
             stack.append(contentsOf: node.children)
             guard case let .mesh(mesh, materials, casts, receives) = node.content,
                   let box = mesh.bounds else { continue }

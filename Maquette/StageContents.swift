@@ -31,12 +31,16 @@ final class StageContents {
     let order: Int
     let original: PBRModel
     let handles: [Int: Placement]
+    private let seasonal: Bool
+    private let siteMemberships: Set<[String]>
     private let graphMeshes: [PBRModel.Primitive.Key: MetalMesh]
     let root = SceneGraph.Node()
     var picking: [SceneGraph.Node.ID: Placement] { current?.picking ?? [:] }
 
     init(_ model: PBRModel, stage: Building.Stage, order: Int) throws {
         info = stage
+        seasonal = stage.objects?.contains { $0.seasons != nil } == true
+        siteMemberships = stage.isBuilding ? [] : Set(stage.objects?.compactMap(\.visibleOn) ?? [])
         self.order = order
         original = model
         let tags = Dictionary(uniqueKeysWithValues: (stage.objects ?? []).map { ($0.node, $0) })
@@ -112,19 +116,40 @@ final class StageContents {
         var picking: [SceneGraph.Node.ID: Placement] = [:]
     }
 
-    // Whole-stage changes only toggle a parent node. Rebuild a site batch
-    // only when a placement actually enters or leaves this floor.
-    func changesSection(from old: Building.Floor?, to new: Building.Floor?) -> Bool {
+    // Two cuts may share a site batch even if the house sections differ.
+    private func changesSection(from old: Building.Floor?, to new: Building.Floor?) -> Bool {
         guard old != new else { return false }
         if info.isBuilding { return true }
-        return info.objects?.contains { object in
-            guard let membership = object.visibleOn else { return false }
+        return siteMemberships.contains { membership in
             return old.map { membership.contains($0.id) } != new.map { membership.contains($0.id) }
-        } ?? false
+        }
+    }
+
+    // Compare against the actual snapshot, not the viewer's last floor:
+    // a hidden skin may have skipped any number of edits and floor changes.
+    private func matches(_ snapshot: Snapshot, _ edit: Edit, _ season: Building.Season) -> Bool {
+        if seasonal && snapshot.season != season { return false }
+        let old = snapshot.edit
+        if old == edit { return true }
+        let rooms = old.hiddenRooms.symmetricDifference(edit.hiddenRooms)
+        let layers = old.hiddenLayers.symmetricDifference(edit.hiddenLayers)
+        return !handles.values.contains { handle in
+            if let ids = handle.object?.rooms, !rooms.isDisjoint(with: ids) { return true }
+            if let ids = handle.object?.layers, !layers.isDisjoint(with: ids) { return true }
+            guard let key = handle.selection else { return false }
+            return old.offsets[key] != edit.offsets[key]
+                || old.translucent.contains(key) != edit.translucent.contains(key)
+                || (old.highlight == key) != (edit.highlight == key)
+        }
+    }
+
+    func needsUpdate(_ edit: Edit, floor: Building.Floor?, season: Building.Season) -> Bool {
+        guard let current else { return true }
+        return changesSection(from: current.floor, to: floor) || !matches(current, edit, season)
     }
 
     func prepare(_ edit: Edit, floor: Building.Floor?, season: Building.Season) throws -> Snapshot {
-        if let previous, previous.floor == floor, previous.edit == edit, previous.season == season {
+        if let previous, !changesSection(from: previous.floor, to: floor), matches(previous, edit, season) {
             return previous
         }
         var result = Snapshot(floor: floor, edit: edit, season: season)
@@ -240,16 +265,16 @@ final class StageContents {
     }
 
     func publish(_ snapshot: Snapshot) {
-        // Publish a whole subtree. Keep one alternate building floor, never a
-        // second landscape or a history of edits, lighting changes or cuts.
+        // Keep one alternate membership per changing stage. Meshes and textures
+        // are shared; whole-stage visibility never needs a second snapshot.
         if previous?.group === snapshot.group {
             current?.group.isVisible = false
             snapshot.group.isVisible = true
             previous = current
         } else {
             previous?.group.removeFromParent()
-            if let current, info.isBuilding, current.floor != snapshot.floor,
-               current.edit == snapshot.edit, current.season == snapshot.season {
+            if let current, changesSection(from: current.floor, to: snapshot.floor),
+               matches(current, snapshot.edit, snapshot.season) {
                 current.group.isVisible = false
                 previous = current
             } else {
