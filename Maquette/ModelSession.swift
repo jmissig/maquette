@@ -93,8 +93,8 @@ import Observation
                         if failInteriorForTest { throw PackageIssue("Simulated interior failure.") }
                         while holdInteriorForTest { try await Task.sleep(for: .milliseconds(2)) }
                         #endif
-                        let asset = try await BuildingLoader.asset(stage, at: url)
-                        try Task.checkCancellation()
+                        let asset = try await GPUAccess.prepare { [url] in try await BuildingLoader.asset(stage, at: url) }
+                        try await GPUAccess.waitUntilActive()
                         guard requestID == token else { return }
                         try autoreleasepool { try scene.attach(asset, stage: stage) }
                         deferredInterior = nil
@@ -146,10 +146,10 @@ import Observation
         let start = ContinuousClock.now
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let daylight = Daylight.environment
         let manifest = try await BuildingLoader.manifest(at: url)
         try Task.checkCancellation()
-        async let skybox = BuildingLoader.skybox(manifest, at: url)
+        async let daylight = Daylight.environment()
+        async let skybox = GPUAccess.prepare { [url] in try await BuildingLoader.skybox(manifest, at: url) }
         let lastBuilding = manifest.openingStages.last { $0.id == "shared" || $0.id == "exterior" }
         for stage in manifest.openingStages {
             switch stage.id {
@@ -160,8 +160,8 @@ import Observation
             case "plants": status = "Loading vegetation…"
             default: status = "Loading building details…"
             }
-            let asset = try await BuildingLoader.asset(stage, at: url)
-            try Task.checkCancellation()
+            let asset = try await GPUAccess.prepare { [url] in try await BuildingLoader.asset(stage, at: url) }
+            try await GPUAccess.waitUntilActive()
             #if MAQUETTE_PROFILE
             print("import", stage.id, "peak", FrameMeter.footprint(peak: true) ?? 0)
             #endif
@@ -169,9 +169,9 @@ import Observation
             if let scene {
                 model = scene
             } else {
-                let environment = try await daylight.value
+                let environment = try await daylight
                 let panorama = try await skybox
-                try Task.checkCancellation()
+                try await GPUAccess.waitUntilActive()
                 model = try BuildingScene(manifest.opening, environment: environment, floors: manifest.floors ?? [],
                                           hasSurround: manifest.stages.contains { $0.id == "surround" }, solar: manifest.solar,
                                           skybox: panorama, cutaway: manifest.cutaway)

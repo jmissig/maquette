@@ -3,10 +3,18 @@ import MetalSprocketsLighting
 import simd
 
 /// Lighting for an open-air scale model, independent of site-specific sun positions.
-nonisolated enum Daylight {
+@MainActor enum Daylight {
     // Filter the HDR panorama once. SceneSprockets uses the same sky for diffuse
     // irradiance and roughness-dependent reflections; no network or bundled HDRI.
-    static let environment = Task.detached(priority: .userInitiated) {
+    private static let cache = GPUResource<LightingEnvironment>()
+
+    static func environment() async throws -> LightingEnvironment {
+        try await cache.value {
+            try await GPUAccess.prepare { try await build() }
+        }
+    }
+
+    @concurrent private static func build() async throws -> LightingEnvironment {
         let width = 256, height = width / 2
         var pixels = [Float16]()
         pixels.reserveCapacity(width * height * 4)
@@ -28,6 +36,7 @@ nonisolated enum Daylight {
                 pixels.append(contentsOf: [Float16(light.x), Float16(light.y), Float16(light.z), 1])
             }
         }
+        try await GPUAccess.waitUntilActive()
         return try LightingEnvironment(source: .equirectangularPixels(width: width, height: height, rgba: pixels))
     }
 }

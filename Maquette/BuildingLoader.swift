@@ -32,7 +32,7 @@ nonisolated enum BuildingLoader {
     @concurrent static func skybox(_ manifest: Building, at url: URL) async throws -> Skybox? {
         guard let sky = manifest.skybox else { return nil }
         let data = try read(url) { try sky.bytes(in: $0) }
-        try Task.checkCancellation()
+        try await GPUAccess.waitUntilActive()
         let north = manifest.solar?.north ?? sky.north ?? 0
         return try Skybox(data: data, offset: (north - sky.centerBearing) / 360)
     }
@@ -40,15 +40,17 @@ nonisolated enum BuildingLoader {
     @concurrent static func asset(_ stage: Building.Stage, at url: URL) async throws -> GLTFAsset {
         guard let device = MTLCreateSystemDefaultDevice() else { throw PackageIssue("Metal unavailable.") }
         // Hash against the original manifest even if iCloud replaces a file between stages.
-        return try autoreleasepool {
+        let container = try autoreleasepool {
             let chunks = try read(url) { try stage.chunks(in: $0) }
             try Task.checkCancellation()
             var document = try JSONDecoder().decode(SwiftGLTF.Document.self, from: chunks.json)
             if ResidentStage.order(for: stage.id) == nil || !document.supportsResidentGeometry {
                 document.separateStaticPrimitives()
             }
-            let container = SwiftGLTF.Container(document: document, binaryBuffer: chunks.binary)
-            try Task.checkCancellation()
+            return SwiftGLTF.Container(document: document, binaryBuffer: chunks.binary)
+        }
+        try await GPUAccess.waitUntilActive()
+        return try autoreleasepool {
             let asset = try GLTFAsset(container: container, device: device)
             guard !asset.opaqueInstances.isEmpty || !asset.blendedInstances.isEmpty else {
                 throw PackageIssue("No drawable geometry in \(stage.file).")
