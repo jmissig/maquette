@@ -11,6 +11,16 @@ struct ContentView: View {
     @State private var choosing = false
     @State private var showDebug = false
     #if os(iOS)
+    @Environment(\.scenePhase) private var phase
+    @SceneStorage("modelWindow") private var windowID: String?
+    @State private var resume: DocumentResume?
+    @State private var needsRestore = true
+    @State private var recheck = false
+    @State private var request = UUID()
+    private struct Activation: Equatable {
+        let phase: ScenePhase
+        let request: UUID
+    }
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
@@ -38,12 +48,40 @@ struct ContentView: View {
             switch result {
             case .success(let url): open(url)
             case .failure(let error):
-                close()
                 pickerError = error.localizedDescription
             }
         }
         .onOpenURL { open($0) }
+        #if os(iOS)
+        .task(id: session?.id) { [session] in
+            if let session { await load(session) }
+        }
+        .onChange(of: phase) { _, next in
+            session?.windowActive = next == .active
+            if next != .active { saveView() }
+            if next == .background { recheck = true }
+        }
+        .task(id: Activation(phase: phase, request: request)) {
+            guard phase == .active else { return }
+            if needsRestore {
+                await restore()
+            } else if recheck, let session {
+                await refresh(session)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            guard phase == .background, session?.totalTime != nil, resume != nil else { return }
+            saveView()
+            session = nil
+            needsRestore = true
+        }
+        #else
         .task(id: session?.id) { [session] in await session?.load() }
+        #endif
+        .alert("Couldn’t Open Model", isPresented: Binding(
+            get: { session != nil && pickerError != nil },
+            set: { if !$0 { pickerError = nil } }
+        )) {} message: { Text(pickerError ?? "") }
     }
 
     private var documents: some View {
@@ -52,6 +90,15 @@ struct ContentView: View {
         } description: {
             Text(pickerError ?? String(localized: "Choose a .maquette model to explore."))
         } actions: {
+            #if os(iOS)
+            if resume != nil, !needsRestore {
+                Button("Reopen Last Model") {
+                    resume?.automatic = true
+                    needsRestore = true
+                    request = UUID()
+                }
+            }
+            #endif
             openButton.buttonStyle(.borderedProminent)
         }
         .navigationTitle("Documents")
@@ -84,6 +131,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         #if os(iOS)
+        .navigationDocument(session.url)
         .toolbarRole(.editor)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -152,11 +200,112 @@ struct ContentView: View {
 
     private func open(_ url: URL) {
         pickerError = nil
+        #if os(iOS)
+        choosing = false
+        needsRestore = false
+        recheck = false
+        let same = session?.url == url
+        if same, session?.failure == nil {
+            recheck = true
+            request = UUID()
+            return
+        }
+        let view = same ? session?.viewerState : nil
+        if !same {
+            resume = nil
+            persist()
+        }
+        session = ModelSession(url, restoring: view)
+        #else
         session = ModelSession(url)
+        #endif
     }
 
     private func close() {
+        #if os(iOS)
+        needsRestore = false
+        recheck = false
+        resume = nil
+        persist()
+        #endif
         session = nil
         pickerError = nil
     }
+
+    #if os(iOS)
+    private var store: DocumentResume.Store {
+        // Phones have one viewer even on a fresh launch. A new iPad window
+        // must never adopt the document of an unrelated window.
+        let slot: UUID
+        if UIApplication.shared.supportsMultipleScenes {
+            slot = windowID.flatMap(UUID.init(uuidString:)) ?? UUID()
+            if windowID != slot.uuidString { windowID = slot.uuidString }
+        } else {
+            slot = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
+        }
+        return .init(directory: URL.applicationSupportDirectory.appending(path: "ViewerWindows"), slot: slot)
+    }
+
+    private func persist() {
+        do { try store.write(resume) }
+        catch { print("Could not save viewer state:", error.localizedDescription) }
+    }
+
+    private func saveView() {
+        guard let view = session?.viewerState, let resume, view != resume.view else { return }
+        self.resume?.view = view
+        persist()
+    }
+
+    private func load(_ current: ModelSession) async {
+        current.windowActive = phase == .active
+        let bookmark = try? await DocumentResume.bookmark(for: current.url)
+        guard !Task.isCancelled, current === session else { return }
+        if let bookmark {
+            resume = DocumentResume(bookmark: bookmark, view: current.viewerState, automatic: false)
+            persist()
+        }
+        await current.load()
+        guard !Task.isCancelled, current === session, resume != nil else { return }
+        resume?.view = current.viewerState
+        resume?.automatic = current.totalTime != nil
+        persist()
+    }
+
+    private func restore() async {
+        do {
+            if resume == nil { resume = try store.read() }
+            guard let record = resume, record.automatic else {
+                needsRestore = false
+                return
+            }
+            let url = try await record.resolve()
+            guard !Task.isCancelled, session == nil, resume == record else { return }
+            guard !choosing else {
+                needsRestore = false
+                return
+            }
+            needsRestore = false
+            recheck = false
+            pickerError = nil
+            // Require an explicit retry if we die during this automatic load.
+            resume?.automatic = false
+            persist()
+            session = ModelSession(url, restoring: record.view)
+        } catch {
+            guard !Task.isCancelled, session == nil, needsRestore else { return }
+            needsRestore = false
+            pickerError = String(localized: "Couldn’t reopen the last model. Check its availability in Files or choose another model.")
+        }
+    }
+
+    private func refresh(_ current: ModelSession) async {
+        let changed = try? await current.changedOnDisk()
+        guard !Task.isCancelled, session === current else { return }
+        recheck = false
+        if changed == true {
+            session = ModelSession(current.url, restoring: current.viewerState)
+        }
+    }
+    #endif
 }

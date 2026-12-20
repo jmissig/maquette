@@ -332,13 +332,54 @@ enum ReviewFrame {
         print("Early selection, retry, cancellation, camera, skin picking and reuse passed.")
     }
 
+    private static func checkResume(_ url: URL, output: URL) async throws {
+        let saved: ViewerState
+        let matrix: simd_float4x4
+        do {
+            let session = ModelSession(url)
+            try await session.prepare()
+            guard let scene = session.scene, let floor = scene.floors.last, floor.cutY != nil else {
+                throw PackageIssue("Expected a building with removable floors.")
+            }
+            scene.framing.turnModel(clockwise: 0.8)
+            scene.framing.drag(.init(width: 45, height: -35), in: size)
+            scene.framing.magnify(1.8)
+            var light = Sunlight(mode: .summer)
+            light.fraction = 0.65
+            scene.setSunlight(light)
+            session.controlsHidden = true
+            session.selectFloor(floor)
+            matrix = scene.framing.viewMatrix(in: size)
+            guard let view = session.viewerState, view.floor == floor.id, view.lighting == "summer" else {
+                throw PackageIssue("Failed to capture pending view.")
+            }
+            saved = view
+        }
+        let data = try JSONEncoder().encode(saved)
+        let reopened = ModelSession(url, restoring: try JSONDecoder().decode(ViewerState.self, from: data))
+        try await reopened.prepare()
+        if let id = reopened.floorRequest { await reopened.fulfillFloorRequest(id) }
+        guard let scene = reopened.scene, let view = reopened.viewerState,
+              scene.selectedFloor?.id == saved.floor, reopened.floorFailure == nil,
+              view.lighting == saved.lighting, view.time == saved.time, view.controlsHidden,
+              view.camera.zoom == saved.camera.zoom, view.camera.mode == saved.camera.mode,
+              simd_almost_equal_elements(matrix, scene.framing.viewMatrix(in: size), 0.0001),
+              try await !reopened.changedOnDisk() else { throw PackageIssue("Resume mismatch.") }
+        try render(scene, to: output)
+        print("Restored camera, pending floor, sunlight, controls and unchanged revision passed.")
+    }
+
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--render-cutaways", "--render-background", "--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--render-cutaways", "--render-background", "--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-resume", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 if args[1] == "--check-floors" {
                     try await checkFloors(URL(fileURLWithPath: args[2]))
+                    exit(0)
+                }
+                if args[1] == "--check-resume" {
+                    try await checkResume(URL(fileURLWithPath: args[2]), output: URL(fileURLWithPath: args[3]))
                     exit(0)
                 }
                 if args[1] == "--check-reopen" {

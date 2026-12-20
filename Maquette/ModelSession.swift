@@ -5,6 +5,38 @@ import Observation
 /// cancelled load can never write into the replacement document's state.
 @Observable final class ModelSession: Identifiable {
     let url: URL
+    var controlsHidden = false
+    #if os(iOS)
+    var windowActive = true
+    #endif
+    private var revision: Data?
+    private var restoring: ViewerState?
+    private var loading = false
+
+    // UIApplication can be active for a different iPad window.
+    private func waitForWindow() async throws {
+        #if os(iOS)
+        while !windowActive { try await Task.sleep(for: .milliseconds(100)) }
+        #endif
+        try await GPUAccess.waitUntilActive()
+    }
+
+    var viewerState: ViewerState? {
+        guard let scene else { return restoring }
+        return ViewerState(camera: scene.framing.savedPose, floor: displayedFloor?.id,
+                           lighting: scene.sunlight.mode.rawValue, time: scene.sunlight.fraction,
+                           controlsHidden: controlsHidden)
+    }
+
+    // Revalidate a complete document after backgrounding, not every interruption.
+    // Keep the live model usable if a provider is offline or mid-replacement.
+    func changedOnDisk() async throws -> Bool {
+        guard let revision, totalTime != nil else { return false }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try await BuildingLoader.manifest(at: url).revision != revision
+    }
+
     private(set) var scene: BuildingScene?
     private(set) var status: LocalizedStringResource? = "Opening model…"
     private(set) var failure: String?
@@ -93,8 +125,9 @@ import Observation
                         if failInteriorForTest { throw PackageIssue("Simulated interior failure.") }
                         while holdInteriorForTest { try await Task.sleep(for: .milliseconds(2)) }
                         #endif
+                        try await waitForWindow()
                         let asset = try await GPUAccess.prepare { [url] in try await BuildingLoader.asset(stage, at: url) }
-                        try await GPUAccess.waitUntilActive()
+                        try await waitForWindow()
                         guard requestID == token else { return }
                         try autoreleasepool { try scene.attach(asset, stage: stage) }
                         deferredInterior = nil
@@ -128,9 +161,16 @@ import Observation
         for waiter in pending.values { waiter.resume(with: result) }
     }
 
-    init(_ url: URL) { self.url = url }
+    init(_ url: URL, restoring state: ViewerState? = nil) {
+        self.url = url
+        restoring = state
+        controlsHidden = state?.controlsHidden ?? false
+    }
 
     func load() async {
+        guard !loading, totalTime == nil, failure == nil else { return }
+        loading = true
+        defer { loading = false }
         do {
             try await prepare()
         } catch {
@@ -146,8 +186,10 @@ import Observation
         let start = ContinuousClock.now
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let manifest = try await BuildingLoader.manifest(at: url)
-        try Task.checkCancellation()
+        let source = try await BuildingLoader.manifest(at: url, opening: true)
+        let manifest = source.model
+        revision = source.revision
+        try await waitForWindow()
         async let daylight = Daylight.environment()
         async let skybox = GPUAccess.prepare { [url] in try await BuildingLoader.skybox(manifest, at: url) }
         let lastBuilding = manifest.openingStages.last { $0.id == "shared" || $0.id == "exterior" }
@@ -160,8 +202,9 @@ import Observation
             case "plants": status = "Loading vegetation…"
             default: status = "Loading building details…"
             }
+            try await waitForWindow()
             let asset = try await GPUAccess.prepare { [url] in try await BuildingLoader.asset(stage, at: url) }
-            try await GPUAccess.waitUntilActive()
+            try await waitForWindow()
             #if MAQUETTE_PROFILE
             print("import", stage.id, "peak", FrameMeter.footprint(peak: true) ?? 0)
             #endif
@@ -171,14 +214,26 @@ import Observation
             } else {
                 let environment = try await daylight
                 let panorama = try await skybox
-                try await GPUAccess.waitUntilActive()
+                try await waitForWindow()
                 model = try BuildingScene(manifest.opening, environment: environment, floors: manifest.floors ?? [],
                                           hasSurround: manifest.stages.contains { $0.id == "surround" }, solar: manifest.solar,
                                           skybox: panorama, cutaway: manifest.cutaway)
             }
             try autoreleasepool { try model.attach(asset, stage: stage) }
             if stage.id == "ground" { groundTime = .now - start }
-            if scene == nil { scene = model }
+            if scene == nil {
+                if let state = restoring {
+                    var camera = model.framing
+                    camera.restore(state.camera)
+                    model.framing = camera
+                    var light = Sunlight(mode: Sunlight.Mode(rawValue: state.lighting) ?? .overcast)
+                    light.fraction = state.time
+                    model.setSunlight(light)
+                    pendingFloor = model.floors.first { $0.id == state.floor }
+                    restoring = nil
+                }
+                scene = model
+            }
             if stage.id == lastBuilding?.id {
                 deferredInterior = manifest.stages.first { $0.id == "interior" }
                 buildingReady = true

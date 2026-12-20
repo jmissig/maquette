@@ -118,6 +118,10 @@ nonisolated struct Building: Decodable {
     static func read(from folder: URL) throws -> Self {
         let url = try regularFile("manifest.json", in: folder)
         let data = try Data(contentsOf: url)
+        return try decode(data)
+    }
+
+    static func decode(_ data: Data) throws -> Self {
         let building = try JSONDecoder().decode(Self.self, from: data)
         guard building.version == 1 else { throw PackageIssue("Unsupported Maquette version \(building.version).") }
         _ = try building.opening.transform()

@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import simd
 
-nonisolated enum Elevation: String, CaseIterable {
+nonisolated enum Elevation: String, Codable, CaseIterable {
     case overhead = "Overhead", front = "Front", right = "Right", back = "Back", left = "Left"
 
     var axes: simd_float3x3 {
@@ -17,7 +17,7 @@ nonisolated enum Elevation: String, CaseIterable {
     }
 }
 
-nonisolated enum CameraMode: Hashable {
+nonisolated enum CameraMode: Codable, Hashable {
     case iso, elevation(Elevation), perspective, gyro
     #if os(macOS)
     // Unlisted orthographic camera for matched export and profiling runs.
@@ -93,6 +93,35 @@ nonisolated struct OrbitCamera {
         }
         isoDepth = newIsoDepth
         distance = depth
+    }
+
+    // Save camera intent, not renderer matrices or live device attitude.
+    nonisolated struct Pose: Codable, Equatable {
+        let mode: CameraMode
+        let yaw, tilt, zoom: Float
+        let target: SIMD3<Float>
+        let distance, isoDepth: Float
+    }
+
+    var savedPose: Pose {
+        Pose(mode: mode == .gyro ? .perspective : mode, yaw: yaw, tilt: tilt, zoom: zoom,
+             target: target, distance: distance, isoDepth: isoDepth)
+    }
+
+    mutating func restore(_ pose: Pose) {
+        guard pose.yaw.isFinite, pose.tilt.isFinite, pose.zoom.isFinite,
+              pose.distance.isFinite, pose.isoDepth.isFinite,
+              pose.zoom > 0, simd_length_squared(pose.target).isFinite else { return }
+        mode = pose.mode == .gyro ? .perspective : pose.mode
+        yaw = pose.yaw.remainder(dividingBy: 2 * .pi)
+        tilt = mode.hasDepth ? min(.pi / 3 - 0.001, max(-5 * .pi / 36, pose.tilt)) : 0
+        zoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, pose.zoom))
+        // The first preview only knows the terrain pivot. Start refinement
+        // from the saved depths so later stages don't apply the shift twice.
+        distance = pose.distance
+        isoDepth = pose.isoDepth
+        let delta = pose.target - target
+        offset += delta
     }
 
     var isAtOpening: Bool { mode == .iso && yaw == 0 && offset == .zero && zoom == 1 }

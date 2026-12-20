@@ -8,7 +8,7 @@ struct ModelSurface: View {
     @Bindable var scene: BuildingScene
     let session: ModelSession
     let showDebug: Bool
-    @State private var controlsHidden = false
+    private var controlsHidden: Bool { session.controlsHidden }
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -55,7 +55,7 @@ struct ModelSurface: View {
                     .onChange(of: scene.framing.zoom) { scene.cameraMoved() }
                     .overlay { CameraInput(camera: $scene.framing, gyro: gyro) }
                     #if os(iOS)
-                    .simultaneousGesture(TapGesture().onEnded { controlsHidden.toggle() })
+                    .simultaneousGesture(TapGesture().onEnded { session.controlsHidden.toggle() })
                     #endif
                     .task(id: scene.framing.mode == .gyro && phase == .active) {
                         if scene.framing.mode == .gyro && phase == .active { await gyro.track() }
@@ -69,7 +69,7 @@ struct ModelSurface: View {
                     .accessibilityHint("Use the camera controls to turn, pan or zoom.")
                     #if os(iOS)
                     .accessibilityAction(named: controlsHidden ? Text("Show Controls") : Text("Hide Controls")) {
-                        controlsHidden.toggle()
+                        session.controlsHidden.toggle()
                     }
                     #endif
                     .toolbar {

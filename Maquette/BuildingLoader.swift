@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Metal
 import MetalSprocketsGLTF
@@ -19,14 +20,30 @@ nonisolated enum BuildingLoader {
         return try result.get()
     }
 
-    @concurrent static func manifest(at url: URL) async throws -> Building {
+    @concurrent static func manifest(at url: URL, opening: Bool = false) async throws -> (model: Building, revision: Data) {
         guard url.isFileURL, url.pathExtension.lowercased() == "maquette" else {
             throw PackageIssue("Choose a .maquette document.")
         }
         guard MTLCreateSystemDefaultDevice()?.supportsFamily(.metal4) == true else {
             throw PackageIssue("This viewer requires a Metal 4 device.")
         }
-        return try read(url, Building.read(from:))
+        let data: Data
+        #if os(iOS)
+        if opening, let bytes = try await ModelDocument.openManifest(at: url) {
+            data = bytes
+        } else {
+            // Some providers can service a coordinated read even when UIKit
+            // can't establish a document session. Preserve that open path.
+            data = try manifestBytes(at: url)
+        }
+        #else
+        data = try manifestBytes(at: url)
+        #endif
+        return (try Building.decode(data), Data(SHA256.hash(data: data)))
+    }
+
+    private static func manifestBytes(at url: URL) throws -> Data {
+        try read(url) { try Data(contentsOf: Building.regularFile("manifest.json", in: $0)) }
     }
 
     @concurrent static func skybox(_ manifest: Building, at url: URL) async throws -> Skybox? {
@@ -59,3 +76,29 @@ nonisolated enum BuildingLoader {
         }
     }
 }
+
+#if os(iOS)
+import Synchronization
+import UIKit
+
+// Give UIKit the package URL for user opens, without materializing a potentially
+// enormous FileWrapper. UIDocument coordinates read(from:) on its own queue.
+private final class ModelDocument: UIDocument {
+    private let manifest = Mutex<Result<Data, Error>?>(nil)
+
+    override nonisolated func read(from url: URL) throws {
+        let result = Result { try Data(contentsOf: Building.regularFile("manifest.json", in: url)) }
+        manifest.withLock { $0 = result }
+        _ = try result.get()
+    }
+
+    static func openManifest(at url: URL) async throws -> Data? {
+        let document = ModelDocument(fileURL: url)
+        let opened = await document.open()
+        let result = document.manifest.withLock { $0 }
+        if opened { _ = await document.close() }
+        try Task.checkCancellation()
+        return try result?.get()
+    }
+}
+#endif

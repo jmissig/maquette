@@ -8,7 +8,7 @@ The neutral grey backdrop follows Light and Dark Mode. A document with a [skybox
 
 On iPad and iPhone, tap the model to hide the controls for a full-screen view. Tap again to bring them back without changing your camera or floor.
 
-Use Back to return to the file picker. On iPad and iPhone, the document menu also lets you open another model. The floor and camera pickers sit at the bottom left and right respectively, or in the window toolbar on Mac.
+On iPhone and iPad, [return to the same model and view](docs/lifecycle.md) after leaving the app. Use Back to close the model and return to the file picker. On iPad and iPhone, the document menu also lets you open another model. The floor and camera pickers sit at the bottom left and right respectively, or in the window toolbar on Mac.
 
 Choose Iso for a miniature viewed from 30° above the ground, diagonally across the building (45° from the nearest elevation). This puts a square floor tile in a 2:1 diamond. Choose 2D for an overhead plan, or Perspective for depth. In 2D, use the view menu beside the picker to choose Overhead, Front, Right, Back or Left. Drag to pan; the axes stay fixed. On a supported iPhone or iPad, Gyro starts from the perspective view and turns as you move the device. Select another mode to stop. Reset returns to the initial Iso view without changing the floor.
 
