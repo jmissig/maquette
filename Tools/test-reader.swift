@@ -1,6 +1,6 @@
 import Foundation
 
-// Compile alongside PackageReader.swift; no renderer or private assets needed.
+// Compile alongside PackageReader.swift and Cutaway.swift; no renderer or private assets needed.
 @main
 struct ReaderChecks {
     static func main() throws {

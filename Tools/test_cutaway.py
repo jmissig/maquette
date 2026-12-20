@@ -37,6 +37,15 @@ class CutawayTests(unittest.TestCase):
                 self.wall['hide'] = refs
                 self.compile()
 
+    def test_split_level(self):
+        room = self.level['rooms'][0]
+        room['baseY'] = -0.5
+        self.assertEqual(self.compile()['levels'][0]['rooms'][0]['baseY'], -0.5)
+        for y in [True, 1.2, float('nan')]:
+            room['baseY'] = y
+            with self.assertRaises(ValueError):
+                self.compile()
+
     def test_wrong_floor(self):
         self.data['stages'][0]['objects'][0]['visibleOn'] = ['roof']
         with self.assertRaisesRegex(ValueError, 'excluded'):

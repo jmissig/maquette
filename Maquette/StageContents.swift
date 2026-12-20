@@ -78,6 +78,7 @@ final class StageContents {
     }
 
     struct Edit: Equatable {
+        var cut = Cutaway.Decision()
         var hiddenRooms: Set<String> = []
         var highlight: Placement.Selection?
         var translucent: Set<Placement.Selection> = []
@@ -104,6 +105,18 @@ final class StageContents {
         let highlight, translucent: Bool
     }
 
+    var cutaway: Cutaway?
+    func setOpacity(_ opacity: Float, group: String) {
+        guard let node = current?.movingParts[group] else { return }
+        if node.opacity != opacity { node.opacity = opacity }
+        if node.isVisible != (opacity > 0) { node.isVisible = opacity > 0 }
+    }
+
+    func settle(_ lowered: Set<String>) {
+        guard let current else { return }
+        for id in current.movingParts.keys { setOpacity(lowered.contains(id) ? 0 : 1, group: id) }
+    }
+
     private var current: Snapshot?
     private var previous: Snapshot?
 
@@ -112,6 +125,7 @@ final class StageContents {
         let edit: Edit
         let season: Building.Season
         let group = SceneGraph.Node()
+        var movingParts: [String: SceneGraph.Node] = [:]
         var expanded: [PBRModel.Primitive.Key: MetalMesh] = [:]
         var picking: [SceneGraph.Node.ID: Placement] = [:]
     }
@@ -152,6 +166,7 @@ final class StageContents {
         if let previous, !changesSection(from: previous.floor, to: floor), matches(previous, edit, season) {
             return previous
         }
+        let bindings = cutaway?.levels.first(where: { $0.floor == floor?.id })?.bindings ?? [:]
         var result = Snapshot(floor: floor, edit: edit, season: season)
         var variants: [Variant: PBRMaterial] = [:]
         var sectionOrder = order + 1
@@ -175,16 +190,16 @@ final class StageContents {
                 // Site membership is literal, including the opening view.
                 // Never slice the hillside or neighboring buildings at house height.
                 if let ids = handle.object?.visibleOn, let floor, !ids.contains(floor.id) { continue }
-            } else if let floor, let y = floor.cutY {
-                if let membership = handle.object?.visibleOn {
-                    guard membership.contains(floor.id) else { continue }
-                } else {
+            } else if let floor, let ceiling = floor.cutY {
+                let membership = handle.object?.visibleOn
+                guard membership?.contains(floor.id) != false else { continue }
+                if membership == nil {
                     let box = item.primitive.bounds.transformed(by: matrix)
-                    if box.min.y > y { continue }
-                    if box.max.y > y, item.primitive.primitiveType == .triangle {
+                    if box.min.y > ceiling { continue }
+                    if box.max.y > ceiling, item.primitive.primitiveType == .triangle {
                         let normal = SIMD3(matrix.columns.0.y, matrix.columns.1.y, matrix.columns.2.y)
-                        guard let cut = item.primitive.mesh.cpuReadable().section(normal: normal, limit: y - matrix.columns.3.y) else { continue }
-                        section = cut
+                        guard let slice = item.primitive.mesh.cpuReadable().section(normal: normal, limit: ceiling - matrix.columns.3.y) else { continue }
+                        section = slice
                     }
                 }
             }
@@ -216,6 +231,50 @@ final class StageContents {
                     let id = item.primitive.key
                     surfaceMesh = result.expanded[id] ?? current?.expanded[id] ?? Self.graphMesh(item.primitive, full: true)
                     result.expanded[id] = surfaceMesh
+                }
+            }
+            // Keep the static batch intact across camera changes. The foot
+            // of a wall is always present; only its complementary upper slice
+            // belongs to the same opacity parent as doors, glass and trim.
+            if let id = handle.object?.id, let binding = bindings[id] {
+                let box = item.primitive.bounds.transformed(by: matrix)
+                if binding.low == nil || box.max.y > (binding.low ?? 0) {
+                    let parent: SceneGraph.Node
+                    if let existing = result.movingParts[binding.group] {
+                        parent = existing
+                    } else {
+                        parent = SceneGraph.Node()
+                        result.group.addChild(parent)
+                        result.movingParts[binding.group] = parent
+                    }
+                    let source = section ?? result.expanded[item.primitive.key] ?? Self.graphMesh(item.primitive, full: true)
+                    if section == nil { result.expanded[item.primitive.key] = source }
+                    let material = PBRSceneMaterial(finish)
+                    func add(_ piece: MetalMesh, to owner: SceneGraph.Node) {
+                        let node = SceneGraph.Node(transform: .init(storing: matrix))
+                        node.content = .mesh(piece, material: material)
+                        if !finish.isBlended {
+                            if sectionVertices + piece.vertexCount > BuildingScene.vertexBudget {
+                                sectionOrder += 1
+                                sectionVertices = 0
+                            }
+                            sectionVertices += piece.vertexCount
+                            node.renderingOrder = sectionOrder
+                        }
+                        owner.addChild(node)
+                        result.picking[node.id] = handle
+                    }
+                    if let low = binding.low, box.min.y < low, item.primitive.primitiveType == .triangle {
+                        let normal = SIMD3(matrix.columns.0.y, matrix.columns.1.y, matrix.columns.2.y)
+                        let limit = low - matrix.columns.3.y
+                        if let base = source.section(normal: normal, limit: limit, capped: true) {
+                            add(base, to: result.group)
+                        }
+                        if let top = source.section(normal: -normal, limit: -limit) { add(top, to: parent) }
+                    } else {
+                        add(source, to: parent)
+                    }
+                    continue
                 }
             }
             let node = SceneGraph.Node(transform: .init(storing: matrix))

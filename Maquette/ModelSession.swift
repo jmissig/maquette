@@ -174,7 +174,7 @@ import Observation
                 try Task.checkCancellation()
                 model = try BuildingScene(manifest.opening, environment: environment, floors: manifest.floors ?? [],
                                           hasSurround: manifest.stages.contains { $0.id == "surround" }, solar: manifest.solar,
-                                          skybox: panorama)
+                                          skybox: panorama, cutaway: manifest.cutaway)
             }
             try autoreleasepool { try model.attach(asset, stage: stage) }
             if stage.id == "ground" { groundTime = .now - start }

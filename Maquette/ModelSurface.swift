@@ -49,6 +49,7 @@ struct ModelSurface: View {
                     .metalColorPixelFormat(.bgra8Unorm_srgb)
                     .metalIsPaused(phase != .active || (!scene.moving && scene.demand.settled))
                     .onChange(of: colorScheme, initial: true) { scene.setBackdrop(dark: colorScheme == .dark) }
+                    .onChange(of: inputs.size, initial: true) { scene.cutawayViewport = inputs.size }
                     .onChange(of: inputs, initial: true) { scene.demand.invalidate() }
                     .onChange(of: scene.framing.matrix) { scene.cameraMoved() }
                     .onChange(of: scene.framing.zoom) { scene.cameraMoved() }

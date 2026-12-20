@@ -299,7 +299,7 @@ Snow is loaded once with vegetation; no falling snow or network access. Use a ne
 package and the updated viewer (old readers ignore seasonal membership).
 Run the Debug Mac executable with `--render-lighting "$MODEL" "$work/light.png"`
 for matched views and a visibility/restore check. Compile `Tools/test-sunlight.swift`
-with `Maquette/PackageReader.swift` and `Maquette/Sunlight.swift`; run without arguments
+with `Maquette/PackageReader.swift`, `Maquette/Cutaway.swift` and `Maquette/Sunlight.swift`; run without arguments
 or with a registered northern study table for the 5 PM summer/winter contrast check.
 
 ### Optional static object metadata
@@ -327,7 +327,7 @@ and a fresh output. Run the profile-enabled Mac executable with
 Use the [cutaway v1 authoring guide](cutaway.md) for optional room footprints,
 wall runs and attachment groups across separately authored stages. Supply
 `cutaway` inline in a building recipe or compile a private sidecar against an
-existing package. These rules do not replace floor visibility or change current rendering.
+existing package. In Iso, these rules may further lower or hide parts of the selected floor. They never override exclusions.
 
 ### Floors and elevations
 
@@ -364,8 +364,12 @@ Run from the repository root:
 
 ```sh
 work=$(mktemp -d)
-swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/PackageReader.swift Tools/test-reader.swift -o "$work/reader-tests"
+swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/PackageReader.swift Maquette/Cutaway.swift Tools/test-reader.swift -o "$work/reader-tests"
 "$work/reader-tests"
+swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/PackageReader.swift Maquette/Cutaway.swift Tools/test-cutaway.swift -o "$work/cut-tests"
+"$work/cut-tests"
+swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/PackageReader.swift Maquette/Cutaway.swift Maquette/SectionCap.swift Tools/test-wall-motion.swift -o "$work/motion-tests"
+"$work/motion-tests"
 ```
 
 On Mac, open the synthetic package and a registered building via Finder or Open Model. Verify that replacing a document during loading never shows the previous result. A bad hash should offer Retry and allow another document. Confirm the real Files handoff, deferred iCloud downloads and memory usage on iPad separately. Local checks exercise neither signed sandbox behavior nor cloud hydration.

@@ -41,23 +41,26 @@ extension MetalMesh {
     /// The loader expands the static PBR channels to tightly packed floats.
     /// Only crossing triangles need new vertices; interpolate all channels
     /// with the same edge fraction to keep UVs, normals and colors aligned.
-    func section(normal: SIMD3<Float>, limit: Float) -> MetalMesh? {
+    func section(normal: SIMD3<Float>, limit: Float, capped: Bool = false) -> MetalMesh? {
         guard vertexCount > 0, submeshes.allSatisfy({ $0.primitiveType == .triangle }) else { return self }
         var attributes = vertexAttributeData()
         guard let positions = attributes.first(where: { $0.semantic == .position }),
               positions.format == .float3,
               attributes.allSatisfy({ [.float2, .float3, .float4].contains($0.format) }) else { return self }
-        let heights = (0..<vertexCount).map { index in
+        func point(_ index: Int) -> SIMD3<Float> {
             let start = index * 12
-            let p = SIMD3(positions.scalar(start), positions.scalar(start + 4), positions.scalar(start + 8))
-            return simd_dot(normal, p) - limit
+            return SIMD3(positions.scalar(start), positions.scalar(start + 4), positions.scalar(start + 8))
         }
+        let heights = (0..<vertexCount).map { simd_dot(normal, point($0)) - limit }
+        var capVertices: [SectionCap.Vertex] = []
         var intersections: [(Int, Int, Float)] = []
         var parts: [SubmeshIndices] = []
         for submesh in submeshes {
             let input = submesh.indices
             var output: [UInt32] = []
             var polygon: [UInt32] = []
+            var lines: [(Int, Int)] = []
+            var boundary: [Int] = []
             for start in stride(from: 0, to: input.count - 2, by: 3) {
                 polygon.removeAll(keepingCapacity: true)
                 var previous = Int(input[start + 2])
@@ -71,10 +74,24 @@ extension MetalMesh {
                     if b <= 0 { polygon.append(input[k]) }
                     previous = current
                 }
+                if capped && polygon.count >= 3 {
+                    boundary.removeAll(keepingCapacity: true)
+                    for index in polygon where index >= vertexCount || heights[Int(index)] == 0 {
+                        boundary.append(Int(index))
+                    }
+                    if boundary.count == 2 { lines.append((boundary[0], boundary[1])) }
+                }
                 if polygon.count >= 3 {
                     output.append(contentsOf: polygon.prefix(3))
                     if polygon.count == 4 { output.append(contentsOf: [polygon[0], polygon[2], polygon[3]]) }
                 }
+            }
+            if !lines.isEmpty, submeshes.count == 1 {
+                var points = (0..<vertexCount).map(point)
+                for (a,b,t) in intersections { points.append(points[a] + t * (points[b] - points[a])) }
+                capVertices = SectionCap.triangles(points: points, segments: lines, normal: normal)
+                let start = UInt32(points.count)
+                output.append(contentsOf: start..<(start + UInt32(capVertices.count)))
             }
             parts.append(.init(label: submesh.label, indices: output))
         }
@@ -91,8 +108,20 @@ extension MetalMesh {
                     for shift in [0, 8, 16, 24] { bytes.append(UInt8(truncatingIfNeeded: bits >> shift)) }
                 }
             }
+            var clipped = source
+            clipped.bytes = bytes
+            let up = simd_normalize(normal)
+            for vertex in capVertices {
+                for component in stride(from: 0, to: strideBytes, by: 4) {
+                    let a = clipped.scalar(vertex.a * strideBytes + component)
+                    let b = clipped.scalar(vertex.b * strideBytes + component)
+                    let value = source.semantic == .normal && component < 12
+                        ? up[component / 4] : a + vertex.fraction * (b - a)
+                    for shift in [0, 8, 16, 24] { bytes.append(UInt8(truncatingIfNeeded: value.bitPattern >> shift)) }
+                }
+            }
             attributes[index].bytes = bytes
-            attributes[index].count += intersections.count
+            attributes[index].count += intersections.count + capVertices.count
         }
         return MetalMesh(device: vertexBuffer.device, attributes: attributes, submeshes: parts, label: label)
     }

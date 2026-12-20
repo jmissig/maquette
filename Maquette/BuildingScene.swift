@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import GeometryLite3D
 import Metal
@@ -110,6 +111,7 @@ import simd
     var framing: OrbitCamera {
         didSet {
             if oldValue.mode != framing.mode { updateTerrain() }
+            refreshCutaway()
         }
     }
 
@@ -142,6 +144,66 @@ import simd
     #if MAQUETTE_PROFILE
     var completedReplays: Int { shadows.completedReplays }
     #endif
+
+    let cutaway: Cutaway?
+    var cutawayViewport: CGSize = .zero {
+        didSet { if oldValue != cutawayViewport { refreshCutaway() } }
+    }
+    var activeCut: Cutaway.Decision { edits.cut }
+
+    #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
+    var reviewOrdinaryFloor = false { didSet { refreshCutaway() } }
+    #endif
+
+    private func decision(on floor: Building.Floor?) -> Cutaway.Decision {
+        #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
+        if reviewOrdinaryFloor { return .init() }
+        #endif
+        let size = cutawayViewport
+        guard framing.mode == .iso, size.width > 0, size.height > 0, let ceiling = floor?.cutY,
+              let level = cutaway?.levels.first(where: { $0.floor == floor?.id }) else { return .init() }
+        let halfSpan = framing.halfHeight(in: size) * SIMD2(Float(size.width / size.height), 1)
+        return level.decision(pose: framing.matrix, halfSpan: halfSpan, ceiling: ceiling, previous: activeCut)
+    }
+
+    @ObservationIgnored private var fades: [String: Cutaway.Fade] = [:]
+
+    private func refreshCutaway() {
+        guard cutaway != nil, selectedFloor?.cutY != nil else { return }
+        let next = decision(on: selectedFloor)
+        guard next != activeCut else { return }
+        let old = activeCut.loweredGroups, new = next.loweredGroups
+        edits.cut = next
+        for key in old.symmetricDifference(new) {
+            let target: Float = new.contains(key) ? 0 : 1
+            fades[key] = .init(opacity: fades[key]?.opacity ?? (1 - target), target: target)
+        }
+        guard !fades.isEmpty else { return }
+        demand.advanceCut = { [weak self] dt in self?.advanceCut(by: dt) ?? false }
+        invalidate()
+    }
+
+    @discardableResult
+    func advanceCut(by seconds: Float) -> Bool {
+        // A paused display link can report the entire idle interval on resume.
+        let dt = min(seconds, 1.0 / 20)
+        for (key, value) in fades {
+            var fade = value
+            fade.advance(seconds: dt)
+            for stage in contents.values { stage.setOpacity(fade.opacity, group: key) }
+            fades[key] = fade.opacity == fade.target ? nil : fade
+        }
+        if fades.isEmpty { invalidate() }
+        return !fades.isEmpty
+    }
+
+    func settleCut() {
+        fades.removeAll()
+        demand.advanceCut = nil
+        let lowered = activeCut.loweredGroups
+        for stage in contents.values { stage.settle(lowered) }
+        invalidate()
+    }
 
     let floors: [Building.Floor]
     private(set) var selectedFloor: Building.Floor?
@@ -176,7 +238,9 @@ import simd
     }
 
     func apply(_ edit: StageContents.Edit) throws {
-        try update(edit, floor: selectedFloor, season: sunlight.mode.season)
+        var next = edit
+        next.cut = activeCut
+        try update(next, floor: selectedFloor, season: sunlight.mode.season)
     }
 
     private func update(_ edit: StageContents.Edit, floor: Building.Floor?, season: Building.Season) throws {
@@ -187,14 +251,16 @@ import simd
             pending.append((stage, try stage.prepare(edit, floor: floor, season: season)))
         }
         for (stage, snapshot) in pending { stage.publish(snapshot) }
-        if !pending.isEmpty { invalidate() }
         edits = edit
+        if !pending.isEmpty || floor != selectedFloor { settleCut() }
     }
 
     func selectFloor(_ floor: Building.Floor) {
         sectionError = nil
         guard floor != selectedFloor, floors.contains(floor) else { return }
-        do { try update(edits, floor: floor, season: sunlight.mode.season) } catch {
+        var next = edits
+        next.cut = decision(on: floor)
+        do { try update(next, floor: floor, season: sunlight.mode.season) } catch {
             sectionError = error.localizedDescription
             return
         }
@@ -206,7 +272,8 @@ import simd
     }
 
     init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor], hasSurround: Bool,
-         solar: Building.SolarTable?, skybox: Skybox?) throws {
+         solar: Building.SolarTable?, skybox: Skybox?, cutaway: Cutaway? = nil) throws {
+        self.cutaway = cutaway
         self.solar = solar
         self.floors = floors
         selectedFloor = floors.first
@@ -301,11 +368,14 @@ import simd
         if let order = ResidentStage.order(for: stage), asset.container.document.supportsResidentGeometry,
            !asset.hasTransmission {
             let storage = try StageContents(asset.model, stage: info, order: order)
+            if info.isBuilding { storage.cutaway = cutaway }
             // While loading a deferred interior the complete roof is still
             // displayed. Its first snapshot should be the requested cut.
             if stage != "interior" || selectedFloor?.cutY != nil {
                 storage.publish(try storage.prepare(edits, floor: selectedFloor, season: sunlight.mode.season))
             }
+            storage.settle(activeCut.loweredGroups)
+            for (key, fade) in fades { storage.setOpacity(fade.opacity, group: key) }
             contents[stage] = storage
             node = storage.root
         } else {

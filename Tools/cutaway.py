@@ -85,7 +85,9 @@ def resolve(manifest, rules, *, authoring=False):
                 f'{floor}: low cut must be above finished floor and below cutY')
         rooms = set()
         for room in records(level['rooms']):
-            fields(room, ['id', 'outline'])
+            fields(room, ['id', 'outline'], ['baseY'])
+            local = room.get('baseY', base)
+            require(number(local) and local + height < floors[floor], f'{floor}: invalid room baseY')
             outline(room['outline'], room['id'])
             rooms.add(room['id'])
 

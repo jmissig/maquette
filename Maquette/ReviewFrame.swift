@@ -14,6 +14,7 @@ import simd
 /// No window capture, desktop interaction or edits to the package are needed.
 enum ReviewFrame {
     static let size: CGSize = {
+        if ProcessInfo.processInfo.environment["MAQUETTE_MOVIE"] == "1" { return CGSize(width: 960, height: 540) }
         let scale = ProcessInfo.processInfo.environment["MAQUETTE_HALF"] == "1" ? 0.5 : 1.0
         return CGSize(width: 2560 * scale, height: 1440 * scale)
     }()
@@ -333,7 +334,7 @@ enum ReviewFrame {
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--render-background", "--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--render-cutaways", "--render-background", "--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 if args[1] == "--check-floors" {
@@ -397,6 +398,10 @@ enum ReviewFrame {
                 guard let scene = session.scene else { throw PackageIssue("No scene loaded.") }
                 if ["--render-model", "--render-site", "--render-lighting", "--check-shadows"].contains(args[1]) {
                     scene.framing.mode = .reference
+                }
+                if args[1] == "--render-cutaways" {
+                    try await cutaways(scene, session: session, to: output)
+                    exit(0)
                 }
                 if args[1] == "--render-background" {
                     try renderBackground(scene, to: output)
@@ -468,6 +473,82 @@ enum ReviewFrame {
                 try render(scene, to: output)
                 exit(0)
             } catch { print(error); exit(1) }
+        }
+    }
+
+    private static func cutaways(_ scene: BuildingScene, session: ModelSession, to output: URL) async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let level = scene.cutaway?.levels.first(where: { $0.floor == env["MAQUETTE_FLOOR"] }),
+              let floor = scene.floors.first(where: { $0.id == level.floor }),
+              let room = level.rooms.first(where: { $0.id == env["MAQUETTE_ROOM"] })
+        else { throw PackageIssue("Specify a cutaway floor and room ID.") }
+        scene.cutawayViewport = size
+        session.selectFloor(floor)
+        if let id = session.floorRequest { await session.fulfillFloorRequest(id) }
+        guard scene.selectedFloor == floor else { throw PackageIssue("Floor load failed.") }
+        let center = room.outline.reduce(SIMD2<Float>.zero, +) / Float(room.outline.count)
+        let point = SIMD3(center.x, (room.baseY ?? level.baseY) + level.lowHeight, center.y)
+        let initial = scene.framing
+        func pose(_ angle: Float) -> OrbitCamera {
+            var camera = initial
+            camera.turnModel(clockwise: angle)
+            camera.magnify(Float(env["MAQUETTE_ZOOM"] ?? "") ?? 8)
+            let delta = point - camera.target
+            let scale = Float(size.height) / (2 * camera.halfHeight(in: size))
+            let x = dot(SIMD4(delta, 0), camera.matrix.columns.0)
+            let y = dot(SIMD4(delta, 0), camera.matrix.columns.1)
+            camera.drag(CGSize(width: CGFloat(-x * scale), height: CGFloat(y * scale)), in: size)
+            return camera
+        }
+        if env["MAQUETTE_MOVIE"] == "1" {
+            let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
+                                                 depthUsage: Shadows.requiredDepthUsage)
+            let base = output.deletingPathExtension()
+            scene.framing = pose(0)
+            scene.settleCut()
+            let dt: Float = 1.0 / 30
+            var blended = 0
+            let initialRoots = scene.contents.mapValues { $0.root.children.map(\.id) }
+            // Cross a diagonal, reverse, then turn through a full revolution.
+            for frame in 0..<210 {
+                let degrees: Float
+                switch frame {
+                case 0..<25: degrees = Float(frame) * 2
+                case 25..<40: degrees = 50 - Float(frame - 25) * 2
+                default: degrees = min(360, 20 + Float(frame - 40) * 2.25)
+                }
+                scene.cameraMoved()
+                scene.framing = pose(degrees * .pi / 180)
+                scene.demand.sceneView(updateAtTime: Float(frame) * dt, deltaTime: dt)
+                if scene.demand.advanceCut != nil { blended += 1 }
+                guard scene.contents.mapValues({ $0.root.children.map(\.id) }) == initialRoots else {
+                    throw PackageIssue("Stage changed during rotation.")
+                }
+                let path = base.appendingPathExtension(String(String(1000 + frame).suffix(3)) + ".png")
+                try autoreleasepool { try render(scene, to: path, using: renderer) }
+                if frame.isMultiple(of: 30) { print("Frame", frame, "transition frames", blended) }
+            }
+            guard blended > 0, scene.demand.advanceCut == nil else { throw PackageIssue("Fade did not run and settle.") }
+            return
+        }
+        for index in 0..<4 {
+            let camera = pose(Float(index) * .pi / 2)
+            scene.reviewOrdinaryFloor = true
+            scene.framing = camera
+            scene.reviewOrdinaryFloor = false
+            scene.settleCut()
+            guard scene.activeCut.rooms.contains(room.id) else { throw PackageIssue("Room not centered.") }
+            let cut = scene.activeCut
+            print(index, cut.rooms.count, "rooms", cut.walls.sorted(), cut.lower.count, cut.hidden.count)
+            let base = output.deletingPathExtension()
+            try render(scene, to: base.appendingPathExtension("\(index).png"))
+            scene.reviewOrdinaryFloor = true
+            scene.settleCut()
+            guard scene.activeCut == .init() else { throw PackageIssue("Failed to restore walls.") }
+            try render(scene, to: base.appendingPathExtension("\(index).ordinary.png"))
+            scene.reviewOrdinaryFloor = false
+            scene.settleCut()
+            guard scene.activeCut == cut else { throw PackageIssue("Failed to restore cut.") }
         }
     }
 
@@ -804,8 +885,9 @@ enum ReviewFrame {
     }
 
     private static func render(_ scene: BuildingScene, to output: URL,
-                               look: simd_quatf = .init(real: 1, imag: .zero)) throws {
-        let renderer = try OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
+                               look: simd_quatf = .init(real: 1, imag: .zero),
+                               using existing: OffscreenRenderer? = nil) throws {
+        let renderer = try existing ?? OffscreenRenderer(size: size, colorUsage: Shadows.requiredColorUsage,
                                              depthUsage: Shadows.requiredDepthUsage)
         let lighting = scene.lightingFrame
         let element = SceneGraphElement(sceneGraph: scene.graph, camera: scene.camera,

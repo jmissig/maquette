@@ -3,7 +3,7 @@
 **Author a room, not a camera angle.** Start with two adjoining furnished rooms,
 one shared partition, one exterior opening and one overhead beam. Leave the rest
 of the house alone. The exported metadata is optional. Existing viewers ignore
-it and retain the ordinary floor view. Automatic cuts are a future viewer feature.
+it and retain the ordinary floor view. In Iso the viewer opens rooms together based on their visible footprints.
 
 ## Deliverable
 
@@ -24,6 +24,9 @@ possible. The author reviews the boundaries and exceptions; no per-heading lists
   north or camera rotation to these coordinates.
 - `rooms`: each has a stable `id` and a simple polygon `outline` of at least
   three [X,Z] points. Close implicitly; no holes or repeated end vertex.
+  Optional room `baseY` overrides the level's absolute finished height for a split
+  level. A wall bordering two rooms uses the higher finished floor plus
+  `lowHeight`; an outside wall uses its one room. Do not infer offsets from names.
   Use the same keys for any corresponding object room tags. A room may be an
   open-plan zone; omit a wall where there is no physical boundary.
 - `walls`: one straight run per `id`, from `from` to `to` along its centerline.
@@ -85,7 +88,44 @@ split points against the source. Hand off the source revision, recipe, checked
 package, intended focus rooms and any intentionally retained blockers privately.
 No changes to the master, published model or normal `visibleOn` rules required.
 
-## Viewer iteration (not part of authoring)
+## Review in the viewer
+
+In Iso, the viewer projects the viewport onto each room's low-cut plane.
+Rooms enter when enough of their footprint lies inside the inset frame. A
+wider exit margin keeps rooms open through small pans. This also works when
+the center lies in a courtyard or unmapped gap. Shared partitions between
+open rooms stay low. Other boundaries follow the camera, with an angular
+margin near edge-on. Overhead groups clear for any participating room.
+
+For walls outside those rooms, the viewer projects the run from the normal
+section height onto the target plane. It lowers the run when that projected
+area overlaps enough visible floor. This is an estimate, not per-mesh depth
+testing. It does not remove independent obstruction groups or hide vegetation
+or neighboring roofs.
+
+On each floor the viewer prepares a permanent low wall and an upper section
+with its authored attachments. Closed wall sections get a top face using
+even-odd fill to preserve holes. Open or excessively complex sections may
+remain uncapped. One opacity per group fades out over 120 ms and back over
+250 ms at normal frame rates. Reversals continue from the current opacity.
+Reduce Motion keeps these fades. No attachment is inferred from a name or
+from its proximity to the wall.
+
+On Mac, use a Debug executable and a new output basename. For a room with its
+vertex average inside the footprint, this produces four quarter turns and matching
+ordinary controls at the same poses. The output folder must already exist.
+
+```sh
+MAQUETTE_FLOOR=entry MAQUETTE_ROOM=study "$APP" --render-cutaways "$MODEL" "$work/study.png"
+```
+
+For a continuous sequence, add `MAQUETTE_MOVIE=1` and optionally
+`MAQUETTE_ZOOM=5`. This writes 210 numbered 960×540 PNGs at a simulated
+30 Hz. The path turns, reverses and completes a full rotation without
+resetting visibility. The capture checks stage identity and fade completion;
+it does not measure device frame pacing.
+
+## Further viewer iteration (not part of authoring)
 
 For an Iso cut, start with normal floor, skin, season and layer visibility.
 A cutaway may only remove or reduce what survives; `keep` never resurrects a
@@ -93,11 +133,9 @@ hidden part. Use the existing result everywhere else. Treat the ordinary cut
 as an upper bound and use an independent low section for eligible parts, even
 when `visibleOn` normally preserves the whole part.
 
-Try the room under the view center first, with explicit room selection taking
-precedence. Clear overlapping overheads, then lower the runs actually between
-the camera and the focus, hiding their attachments at the same time. Preserve
-the rear wall and adjacent rooms. Only then consider whole obstruction groups
-still blocking the focus. Don't clear a wall just because its normal faces us.
+Consider explicit room selection and whole obstruction groups only where
+the automatic pass still leaves important sightlines blocked. Preserve far
+walls and check attachment ownership on both sides of shared partitions.
 Keep the last stable decision near a boundary. Cache full/low representations;
 don't rebuild sections on every gesture. Check silhouettes, caps, picking,
 shadows, late-loaded interiors and restoration at all four diagonals before

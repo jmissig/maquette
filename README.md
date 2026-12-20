@@ -14,6 +14,8 @@ Choose Iso for a miniature viewed from 30° above the ground, diagonally across 
 
 The floor picker follows the [document’s floor list](docs/export.md#floors-and-elevations). Pick the first entry for the whole building. Choosing a lower floor cuts the visible building at its authored height without changing the view. You can choose a floor while the building loads. If the document includes a separate interior, the first cut loads it on demand. Keep exploring while it loads; Retry Floor retries just the interior if it fails. Returning to the first entry restores the exterior. Terrain is hidden for cuts and 2D drawings. Documents without multiple entries don’t show the selector.
 
+On a cut floor with [room metadata](docs/cutaway.md), Iso opens several rooms at once. Pan and zoom to frame the rooms you want to see. Shared partitions stay low. As you turn, upper walls fade away with their assigned windows and fittings, then fade back in more slowly. Switch to 2D or Perspective for the ordinary floor section. Untagged buildings are unchanged.
+
 ## Lighting
 
 Open Lighting (cloud, sun or snowflake) in the toolbar. **Overcast** uses diffuse skylight and subtle shading where surfaces meet, with no direct sun or cast shadows. It shows summer geometry. **Summer** and **Winter** share a 5 AM–9 PM slider with clock noon at the center. Switch seasons at the same hour to compare shadows, without moving the camera or changing floors. The clock belongs to the model, not your device.

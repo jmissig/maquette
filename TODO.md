@@ -42,7 +42,7 @@ Work in order within each dependency chain. Each **Review** calls for human revi
 
 ## 5. Rooms, sections and layer controls
 
-- [ ] Implement [cutaway v1](docs/cutaway.md) in the viewer: decode and validate the optional block, then test one furnished room pair at four headings. Preserve floor/skin/layer exclusions; check stable turn transitions, cached low sections, attachment removal, picking, shadow behavior and restoration on iPad.
+- [ ] Verify [multi-room cutaways](docs/cutaway.md) on iPad. Record slow turns, reversals and pans at room boundaries. Check frame pacing, memory, cap seams, floor/skin/layer exclusions, attachment timing, picking, shadows and restoration. Compare Reduce Motion on/off with fades in both. Review independent obstruction groups separately from wall attachments.
 - [ ] Consider [camera-aware visibility](docs/export.md#possible-direction-camera-aware-visibility) for site stages and objects. Compare two overhead plans before deciding whether the document should override the viewer's camera-mode defaults.
 - [ ] **Decide with one room first:** which groups deserve manual toggles versus automatic visibility? Author stable layer membership, site/room variants, finished floor height, section height, grade surfaces, soil boundary, fill and occluder roles. Keep these rules independent of object names and projection.
 - [ ] On iPad and iPhone, switch floors during initial load and interior download, return to Roof and open another document. Verify retry with a missing iCloud stage, camera stability and memory headroom while both variants are resident.

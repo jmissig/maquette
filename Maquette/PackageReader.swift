@@ -102,6 +102,7 @@ nonisolated struct Building: Decodable {
         let cutY: Float?
     }
 
+    let cutaway: Cutaway?
     let floors: [Floor]?
     let version: Int
     let opening: Opening
@@ -181,6 +182,7 @@ nonisolated struct Building: Decodable {
         if seen.contains("rim") && !seen.contains("ground") {
             throw PackageIssue("A display rim needs local ground.")
         }
+        try building.cutaway?.validate(in: building)
         return building
     }
 
