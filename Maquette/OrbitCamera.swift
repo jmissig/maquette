@@ -33,6 +33,7 @@ nonisolated struct OrbitCamera {
         didSet {
             // Returning to the miniature levels the pitch, not the compass heading.
             if mode == .iso { tilt = 0 }
+            if mode.hasDepth { zoom = min(zoom, depthRange.upperBound) }
         }
     }
     private let frontRotation: simd_float3x3
@@ -58,12 +59,26 @@ nonisolated struct OrbitCamera {
     private var tilt: Float = 0
     private var offset = SIMD3<Float>.zero
     private(set) var zoom: Float = 1
-    private(set) var zoomRange: ClosedRange<Float>
+    private var depthRange: ClosedRange<Float>
+    private static let minimumSpan: Float = 3
+
+    func zoomRange(in size: CGSize) -> ClosedRange<Float> {
+        guard mode == .iso || mode.flat else { return depthRange }
+        // Before layout (e.g. restoration), keep enough zoom for either orientation.
+        var span = max(width, height)
+        if size.width > 0 && size.height > 0 {
+            let aspect = Float(size.width / size.height)
+            span = max(height * min(1, aspect), width * min(1, 1 / aspect))
+        }
+        // Never crop a small document's opening frame just to enforce the limit.
+        return depthRange.lowerBound...max(1, span / Self.minimumSpan)
+    }
+
     let hasSurround: Bool
 
     init(opening: simd_float4x4, width: Float, height: Float, buildingCenter: SIMD3<Float>, frontYaw: Float = 0, hasSurround: Bool = false) {
         self.hasSurround = hasSurround
-        zoomRange = (hasSurround ? 0.05 : 0.5)...8
+        depthRange = (hasSurround ? 0.05 : 0.5)...8
         frontRotation = .init(simd_quatf(angle: frontYaw * (.pi / 180), axis: [0, 1, 0]))
         self.opening = opening
         self.width = width
@@ -120,9 +135,9 @@ nonisolated struct OrbitCamera {
         if lookInPlace {
             // Match the room lens range but always allow the authored starting view.
             let tangent = tan(verticalFOV * .pi / 360)
-            zoomRange = min(1, tangent / tan(85 * Float.pi / 360))...max(1, tangent / tan(25 * Float.pi / 360))
+            depthRange = min(1, tangent / tan(85 * Float.pi / 360))...max(1, tangent / tan(25 * Float.pi / 360))
         } else {
-            zoomRange = (hasSurround ? 0.05 : 0.5)...8
+            depthRange = (hasSurround ? 0.05 : 0.5)...8
         }
         offset += point - target
     }
@@ -196,7 +211,8 @@ nonisolated struct OrbitCamera {
         }
         yaw = pose.yaw.remainder(dividingBy: 2 * .pi)
         tilt = mode.hasDepth ? min(pitchRange.upperBound, max(pitchRange.lowerBound, pose.tilt)) : 0
-        zoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, pose.zoom))
+        let range = zoomRange(in: .zero)
+        zoom = min(range.upperBound, max(range.lowerBound, pose.zoom))
         // The first preview only knows the terrain pivot. Start refinement
         // from the saved depths so later stages don't apply the shift twice.
         distance = pose.distance
@@ -260,7 +276,8 @@ nonisolated struct OrbitCamera {
         if mode.hasDepth, let locationDepth {
             return locationDepth * tan(verticalFOV * .pi / 360) / zoom
         }
-        return max(height, width * Float(size.height / size.width)) / (2 * zoom)
+        let effectiveZoom = min(zoom, zoomRange(in: size).upperBound)
+        return max(height, width * Float(size.height / size.width)) / (2 * effectiveZoom)
     }
 
     mutating func turnModel(clockwise radians: Float) {
@@ -339,13 +356,15 @@ nonisolated struct OrbitCamera {
             return delta - back * (delta.y / back.y)
         }
         let anchor = displacement(start, self)
-        zoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, zoom * Float(factor)))
+        magnify(Float(factor), in: size)
         turnModel(clockwise: clockwise)
         offset += anchor - displacement(end, self)
     }
 
-    mutating func magnify(_ factor: Float) {
-        zoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, zoom * factor))
+    mutating func magnify(_ factor: Float, in size: CGSize = .zero) {
+        let range = zoomRange(in: size)
+        let current = min(zoom, range.upperBound)
+        zoom = min(range.upperBound, max(range.lowerBound, current * factor))
     }
 }
 

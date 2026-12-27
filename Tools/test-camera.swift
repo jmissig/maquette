@@ -12,6 +12,36 @@ struct CameraChecks {
         return [Float(size.width / 2) + p.x * scale, Float(size.height / 2) - p.y * scale]
     }
 
+    static func checkDetailLimit() {
+        let portrait = CGSize(width: 768, height: 1024)
+        let landscape = CGSize(width: 1024, height: 768)
+        for (width, height) in [(Float(64), Float(46)), (110, 62)] {
+            let initial = OrbitCamera(opening: matrix_identity_float4x4, width: width, height: height,
+                                      buildingCenter: [0, 0, -20])
+            for mode in [CameraMode.iso, .elevation(.overhead), .elevation(.front)] {
+                var camera = initial
+                camera.mode = mode
+                camera.magnify(1000, in: portrait)
+                precondition(abs(camera.halfHeight(in: portrait) * 1.5 - 3) < 0.0001)
+                var restored = initial
+                restored.restore(camera.savedPose)
+                precondition(restored.zoom == camera.zoom)
+                precondition(abs(restored.halfHeight(in: landscape) * 2 - 3) < 0.0001)
+                restored.magnify(0.5, in: landscape)
+                precondition(abs(restored.halfHeight(in: landscape) * 2 - 6) < 0.0001)
+                let point = restored.target + SIMD3<Float>(0.3, 0, 0.2)
+                let p = project(point, restored, landscape)
+                let anchor = CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))
+                restored.reframe(from: anchor, to: anchor, factor: 20, in: landscape)
+                precondition(abs(restored.halfHeight(in: landscape) * 2 - 3) < 0.0001)
+                precondition(simd_distance(project(point, restored, landscape), p) < 0.002)
+                restored.mode = .perspective
+                precondition(restored.zoom == 8)
+            }
+        }
+        print("3 m Iso and 2D zoom limits, rotation, restore, pinch anchor and Perspective passed")
+    }
+
     static func checkLook(_ initial: OrbitCamera, in size: CGSize) {
         let eye = SIMD3<Float>(2, 1.6, 8), aim = SIMD3<Float>(2, 1.6, 0)
         var room = initial
@@ -84,6 +114,7 @@ struct CameraChecks {
         let initial = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center)
         let wide = CGSize(width: 800, height: 400)
         let tall = CGSize(width: 400, height: 800)
+        checkDetailLimit()
         checkLook(initial, in: wide)
         checkLook(initial, in: tall)
         checkFlight(initial, in: wide)

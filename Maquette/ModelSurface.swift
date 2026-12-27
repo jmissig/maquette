@@ -89,8 +89,8 @@ struct ModelSurface: View {
                             ), editTime: scene.editTime, registered: scene.solar != nil, error: scene.lightingError)
                             Menu("Camera Controls", systemImage: "rotate.3d") {
                                 Section {
-                                    zoomIn
-                                    zoomOut
+                                    zoomIn(in: proxy.size)
+                                    zoomOut(in: proxy.size)
                                 }
                                 if scene.framing.mode == .iso {
                                     Section("Turn Model") {
@@ -234,15 +234,15 @@ struct ModelSurface: View {
         return scene.floors.count + (session.locations.isEmpty ? 0 : 1) > 5
     }
 
-    private var zoomOut: some View {
-        Button("Zoom Out", systemImage: "minus.magnifyingglass") { manualCamera.wrappedValue.magnify(1 / 1.5) }
-            .disabled(scene.framing.zoom <= scene.framing.zoomRange.lowerBound)
+    private func zoomOut(in size: CGSize) -> some View {
+        Button("Zoom Out", systemImage: "minus.magnifyingglass") { manualCamera.wrappedValue.magnify(1 / 1.5, in: size) }
+            .disabled(scene.framing.zoom <= scene.framing.zoomRange(in: size).lowerBound)
             .keyboardShortcut("-")
     }
 
-    private var zoomIn: some View {
-        Button("Zoom In", systemImage: "plus.magnifyingglass") { manualCamera.wrappedValue.magnify(1.5) }
-            .disabled(scene.framing.zoom >= scene.framing.zoomRange.upperBound)
+    private func zoomIn(in size: CGSize) -> some View {
+        Button("Zoom In", systemImage: "plus.magnifyingglass") { manualCamera.wrappedValue.magnify(1.5, in: size) }
+            .disabled(scene.framing.zoom >= scene.framing.zoomRange(in: size).upperBound)
             .keyboardShortcut("=")
     }
 
