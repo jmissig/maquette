@@ -42,6 +42,8 @@ Work in order within each dependency chain. Each **Review** calls for human revi
 
 ## 5. Rooms, sections and layer controls
 
+- [ ] Author [two layouts](docs/export.md#model-choices) for a real bedroom. On iPad and iPhone tap the bed to switch, then tap it again to restore. Check gesture conflicts, occlusion, shadow updates, switch latency and memory before adding [transitions and working parts](docs/interactions.md).
+
 - [ ] Verify [multi-room cutaways](docs/cutaway.md) on iPad. Record slow turns, reversals and pans at room boundaries. Check frame pacing, memory, cap seams, floor/skin/layer exclusions, attachment timing, picking, shadows and restoration. Compare Reduce Motion on/off with fades in both. Review independent obstruction groups separately from wall attachments.
 - [ ] Consider [camera-aware visibility](docs/export.md#possible-direction-camera-aware-visibility) for site stages and objects. Compare two overhead plans before deciding whether the document should override the viewer's camera-mode defaults.
 - [ ] **Decide with one room first:** which groups deserve manual toggles versus automatic visibility? Author stable layer membership, site/room variants, finished floor height, section height, grade surfaces, soil boundary, fill and occluder roles. Keep these rules independent of object names and projection.

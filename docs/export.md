@@ -71,6 +71,8 @@ arguments. Run the same native checks as above.
 - `ground`: optional local surface and display base together, not a required shape.
   Keep approach and crossing roads with the surface. Leave neighborhood, distant
   context and planting out of this stage. See below.
+- `choices`: optional [two-state model choices](#model-choices). Use the same object
+  and assembly IDs as the exported building; locations and pivots are in document metres.
 - `locations`: optional [saved camera locations](#saved-camera-locations). The exporter
   copies these directly into the manifest. Unlike the opening camera recipe, use
   document coordinates, not Blender XYZ.
@@ -324,6 +326,60 @@ The exported world transform includes the parent chain. This is not an editable 
 Run the Blender example above with `Tools/fixture-room.py` and `--recipe Tools/fixture-room.json` instead of `Tools/fixture.py` and the parcel recipe
 and a fresh output. Run the profile-enabled Mac executable with
 `--check-room "$work/Room.maquette" test` to verify picking and shared placements.
+
+### Model choices
+
+An optional top-level `choices` array in the manifest or export recipe enables
+tap/click toggles. No choices means the original viewing behavior. See the
+[bedroom recipe](../Tools/fixture-bedroom.json) for two independent examples.
+The default is the authored geometry, so older viewers see a usable layout.
+Do not export overlapping copies of alternative layouts.
+
+```json
+{
+  "choices": [{
+    "id": "bedroom.layout", "label": "Bedroom layout", "default": "window",
+    "triggers": [{"assembly": "bed"}, {"assembly": "linen"}],
+    "options": [
+      {"id": "window", "label": "Window wall", "effects": []},
+      {"id": "side", "label": "Side wall", "effects": [
+        {"assemblies": ["bed", "linen", "table"], "pivot": [-1.55, 0, -1],
+         "yawDegrees": -90, "translation": [3.35, 0, 1]}
+      ]}
+    ]
+  }]
+}
+```
+
+- Each choice has a unique nonblank string `id`, nonblank `label`, a `default`
+  option ID and exactly two `options` with distinct IDs and nonblank labels.
+  The default has an empty `effects` array; the other has at least one effect.
+- `triggers` is a nonempty array of references, each with exactly one string
+  `object` or `assembly`. Triggers and effects only address tagged building
+  parts (shared, exterior or interior). After expanding assemblies each part
+  may trigger at most one choice. Select only surfaces meant to be tapped.
+- Each effect targets arrays of `objects` and/or `assemblies` (string IDs,
+  at least one target). Apply `yawDegrees` (−360…360) around +Y at the shared
+  `pivot`, then `translation`. Both vectors are [x,y,z] in document metres,
+  absolute component limit 1,000,000. Omitted values are zero. A placement
+  requires translation or yaw. Optional `hidden: true` excludes a part instead
+  of or in addition to moving it. Never hide a trigger. No duplicate placement
+  or visibility writes, including indirect overlap between parts and groups.
+- Options resolve against the original pose. Floor cuts, season and visibility
+  filters still apply. A hidden part can retain its position from another
+  choice. The current selections belong to this open scene, not the file.
+  Changes switch directly; there is no animation or menu.
+
+From the repository root, using a fresh output directory and the Mac review build:
+
+```sh
+"$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P Tools/fixture-bedroom.py -P Tools/export.py -- "$work/Bedroom.maquette" --recipe Tools/fixture-bedroom.json
+python3 Tools/check.py "$work/Bedroom.maquette"
+"$APP" --check-choices "$work/Bedroom.maquette" "$work/layout"
+cmp "$work/layout.original.png" "$work/layout.restored.png"
+"$APP" --check-window "$work/Bedroom.maquette" test
+```
 
 ### Room cutaways
 

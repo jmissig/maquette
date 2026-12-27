@@ -54,10 +54,18 @@ struct ModelSurface: View {
                     .onChange(of: inputs, initial: true) { scene.demand.invalidate() }
                     .onChange(of: scene.framing.matrix) { scene.cameraMoved() }
                     .onChange(of: scene.framing.zoom) { scene.cameraMoved() }
-                    .overlay { CameraInput(camera: manualCamera, gyro: gyro, begin: session.stopFlight) }
-                    #if os(iOS)
-                    .simultaneousGesture(TapGesture().onEnded { session.controlsHidden.toggle() })
-                    #endif
+                    .overlay {
+                        CameraInput(camera: manualCamera, gyro: gyro, begin: {
+                            let flying = scene.demand.advanceCamera != nil
+                            session.stopFlight()
+                            return !flying
+                        }, tap: { point in
+                            if !controlsHidden, scene.activate(at: point, in: inputs.size, camera: inputs.camera) { return }
+                            #if os(iOS)
+                            session.controlsHidden.toggle()
+                            #endif
+                        })
+                    }
                     .task(id: scene.framing.mode == .gyro && phase == .active) {
                         if scene.framing.mode == .gyro && phase == .active { await gyro.track() }
                     }
@@ -170,6 +178,9 @@ struct ModelSurface: View {
             }
         }
         #endif
+        .alert("Couldn’t Change Layout", isPresented: Binding(
+            get: { scene.choiceError != nil }, set: { if !$0 { scene.choiceError = nil } }
+        )) {} message: { Text(scene.choiceError ?? "") }
         .task(id: session.floorRequest) { [request = session.floorRequest] in
             if let request { await session.fulfillFloorRequest(request) }
         }

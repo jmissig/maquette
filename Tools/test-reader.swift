@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 // Compile alongside PackageReader.swift and Cutaway.swift; no renderer or private assets needed.
 @main
@@ -12,13 +13,14 @@ struct ReaderChecks {
             "id": "shared", "file": "shared.glb", "meshNodes": 1, "sha256": String(repeating: "0", count: 64)
         ]
         func read(version: Int = 1, pose: [[Int]] = camera, stages: [[String: Any]] = [stage],
-                  floors: [[String: Any]]? = nil, locations: [[String: Any]]? = nil) throws -> Building {
+                  floors: [[String: Any]]? = nil, locations: [[String: Any]]? = nil, choices: [[String: Any]]? = nil) throws -> Building {
             var manifest: [String: Any] = [
                 "version": version, "opening": ["width": 4, "height": 3, "cameraToWorld": pose] as [String: Any],
                 "stages": stages
             ]
             manifest["floors"] = floors
             manifest["locations"] = locations
+            manifest["choices"] = choices
             try JSONSerialization.data(withJSONObject: manifest).write(to: root.appendingPathComponent("manifest.json"))
             return try Building.read(from: root)
         }
@@ -29,6 +31,19 @@ struct ReaderChecks {
         var tagged = stage
         let part: [String: Any] = ["id": "pad", "node": 0, "assembly": "sofa", "layers": ["furniture"]]
         tagged["objects"] = [part]
+        let baseline: [String: Any] = ["id": "a", "label": "A", "effects": []]
+        let move: [String: Any] = ["assemblies": ["sofa"], "yawDegrees": 90, "pivot": [1, 0, 0], "translation": [0, 0, 2]]
+        func choice(_ effects: [[String: Any]]) -> [String: Any] {
+            ["id": "layout", "label": "Layout", "default": "a", "triggers": [["object": "pad"]],
+             "options": [baseline, ["id": "b", "label": "B", "effects": effects]]]
+        }
+        let valid = try read(stages: [tagged], choices: [choice([move])])
+        let matrix = valid.choices![0].transforms["pad"]!
+        let q = matrix * SIMD4<Float>(2, 0, 0, 1)
+        precondition(abs(q.x - 1) < 0.0001 && abs(q.z - 1) < 0.0001)
+        reject("overlapping choices", try read(stages: [tagged], choices: [choice([move, move])]))
+        reject("unknown target", try read(stages: [tagged], choices: [choice([["objects": ["other"], "hidden": true]])]))
+        reject("hidden trigger", try read(stages: [tagged], choices: [choice([["objects": ["pad"], "hidden": true]])]))
         let room = try read(stages: [tagged])
         precondition(room.stages.first?.objects?.first?.assembly == "sofa")
         for bad in [["node": -1], ["id": " "], ["layers": ["a", "a"]], ["visibleOn": ["missing"]],

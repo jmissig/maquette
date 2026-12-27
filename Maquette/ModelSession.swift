@@ -290,7 +290,7 @@ private extension OrbitCamera {
                 }
                 model = try BuildingScene(manifest.opening, environment: environment, floors: floors,
                                           hasSurround: manifest.stages.contains { $0.id == "surround" }, solar: manifest.solar,
-                                          skybox: panorama, cutaway: manifest.cutaway)
+                                          skybox: panorama, cutaway: manifest.cutaway, choices: manifest.choices ?? [])
             }
             try autoreleasepool { try model.attach(asset, stage: stage) }
             if stage.id == "ground" { groundTime = .now - start }

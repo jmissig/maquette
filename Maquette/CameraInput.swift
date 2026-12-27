@@ -6,25 +6,32 @@ import UIKit
 struct CameraInput: UIViewRepresentable {
     @Binding var camera: OrbitCamera
     let gyro: GyroLook
-    let begin: () -> Void
+    let begin: () -> Bool
+    let tap: (CGPoint) -> Void
 
     func makeUIView(context: Context) -> Surface {
         let view = Surface()
         view.isMultipleTouchEnabled = true
         gyro.surface = view
+        let recognizer = UITapGestureRecognizer(target: view, action: #selector(Surface.tapped(_:)))
+        recognizer.cancelsTouchesInView = false
+        view.addGestureRecognizer(recognizer)
         return view
     }
 
     func updateUIView(_ view: Surface, context: Context) {
         view.camera = $camera
         view.begin = begin
+        view.tap = tap
     }
 
     // Track one contact set so a pinch can translate at the same time. Rebase when
     // fingers change instead of handing a live drag to a second recognizer.
     final class Surface: UIView {
         var camera: Binding<OrbitCamera>?
-        var begin: (() -> Void)?
+        var begin: (() -> Bool)?
+        var tap: ((CGPoint) -> Void)?
+        private var canTap = false
         private var previous: [CGPoint] = []
 
         private func points(_ event: UIEvent?) -> [CGPoint] {
@@ -35,15 +42,23 @@ struct CameraInput: UIViewRepresentable {
             }
         }
 
+        @objc func tapped(_ recognizer: UITapGestureRecognizer) {
+            if canTap { tap?(recognizer.location(in: self)) }
+        }
+
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-            begin?()
+            canTap = begin?() == true && previous.isEmpty && touches.count == 1
             previous = points(event)
         }
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { previous = points(event) }
-        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { previous = [] }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { canTap = false; previous = [] }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
             let next = points(event)
+            // Accumulate small motions until we know this is a drag.
+            if canTap, next.count == 1, previous.count == 1,
+               hypot(next[0].x - previous[0].x, next[0].y - previous[0].y) < 4 { return }
+            canTap = false
             defer { previous = next }
             guard previous.count == next.count else { return }
             if next.count == 1 {
@@ -62,25 +77,36 @@ import AppKit
 struct CameraInput: NSViewRepresentable {
     @Binding var camera: OrbitCamera
     let gyro: GyroLook
-    let begin: () -> Void
+    let begin: () -> Bool
+    let tap: (CGPoint) -> Void
     func makeNSView(context: Context) -> Surface { Surface() }
     func updateNSView(_ view: Surface, context: Context) {
         view.camera = $camera
         view.begin = begin
+        view.tap = tap
     }
 
     final class Surface: NSView {
         var camera: Binding<OrbitCamera>?
-        var begin: (() -> Void)?
+        var begin: (() -> Bool)?
+        var tap: ((CGPoint) -> Void)?
+        private var canTap = false
         override var isFlipped: Bool { true }
         private var lastPoint: CGPoint?
 
         override func mouseDown(with event: NSEvent) {
-            begin?()
+            canTap = begin?() == true
             lastPoint = convert(event.locationInWindow, from: nil)
         }
-        override func mouseUp(with event: NSEvent) { lastPoint = nil }
+        override func mouseUp(with event: NSEvent) {
+            defer { lastPoint = nil; canTap = false }
+            let point = convert(event.locationInWindow, from: nil)
+            if canTap, let lastPoint, bounds.contains(point), hypot(point.x - lastPoint.x, point.y - lastPoint.y) < 4 {
+                tap?(point)
+            }
+        }
         override func mouseDragged(with event: NSEvent) {
+            canTap = false
             let point = convert(event.locationInWindow, from: nil)
             defer { lastPoint = point }
             guard let lastPoint else { return }

@@ -6,13 +6,31 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check import check, check_floors, check_locations, check_objects, check_skybox, check_solar, check_static
+from check import check, check_choices, check_floors, check_locations, check_objects, check_skybox, check_solar, check_static
 from ground import light_paint
 from recipe import matching_frame, validate
 from uv import compact
 
 
 class ExportTests(unittest.TestCase):
+    def test_layout_choices(self):
+        data = json.loads(Path(__file__).with_name('fixture-bedroom.json').read_text())
+        data['stages'] = [dict(id='shared', objects=[
+            dict(id='quilt', assembly='linen'), dict(id='frame', assembly='bed'),
+            dict(id='base', assembly='table'), dict(id='shade', assembly='table')])]
+        check_choices(data)
+        options = data['choices'][0]['options']
+        for effect in [dict(objects=['frame'], translation=[1, 0, 0]), dict(objects=['frame'], hidden=True),
+                       dict(objects=['unknown'], hidden=True), dict(objects=['base'], yawDegrees=float('inf')),
+                       dict(objects=['base'], translation=[1, 2])]:
+            options[1]['effects'].append(effect)
+            with self.assertRaises(ValueError):
+                check_choices(data)
+            options[1]['effects'].pop()
+        data['choices'][1]['triggers'] = [dict(object='quilt')]
+        with self.assertRaises(ValueError):
+            check_choices(data)
+
     def test_location_navigation(self):
         view = dict(id='porch', label='Porch', eye=[1, 1, 1], target=[0, 1, 0])
         check_locations([view], set())

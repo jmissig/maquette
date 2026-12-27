@@ -167,6 +167,76 @@ def resolve_cutaway(data, recipe, *, authoring=False):
     return resolve(data, recipe, authoring=authoring)
 
 
+def check_choices(data):
+    choices = data.get('choices', [])
+    require(isinstance(choices, list), 'expected choices array')
+    if not choices:
+        return
+    parts, assemblies = set(), {}
+    for stage in data['stages']:
+        if stage['id'] not in ('shared', 'interior', 'exterior'):
+            continue
+        for obj in stage.get('objects', []):
+            parts.add(obj['id'])
+            if 'assembly' in obj:
+                assemblies.setdefault(obj['assembly'], set()).add(obj['id'])
+
+    def named(item):
+        return isinstance(item, dict) and all(isinstance(item.get(k), str) and item[k].strip()
+                                               for k in ('id', 'label'))
+
+    def resolve(kind, name):
+        require(isinstance(name, str), 'expected choice target name')
+        if kind == 'assembly':
+            require(name in assemblies, 'unknown assembly')
+            return assemblies[name]
+        require(kind == 'object' and name in parts, 'unknown object')
+        return {name}
+
+    ids, triggers, moved, hidden = set(), set(), set(), set()
+    for choice in choices:
+        require(named(choice) and choice['id'] not in ids, 'invalid or duplicate choice')
+        ids.add(choice['id'])
+        hits = choice.get('triggers')
+        require(isinstance(hits, list) and hits, 'missing triggers')
+        for hit in hits:
+            require(isinstance(hit, dict) and len(hit) == 1, 'invalid trigger')
+            targets = resolve(*next(iter(hit.items())))
+            require(triggers.isdisjoint(targets), 'ambiguous trigger')
+            triggers.update(targets)
+        options = choice.get('options')
+        require(isinstance(options, list) and len(options) == 2 and all(map(named, options))
+                and options[0]['id'] != options[1]['id']
+                and any(o['id'] == choice.get('default') for o in options), 'expected two named options and default')
+        for option in options:
+            effects = option.get('effects')
+            require(isinstance(effects, list) and (not effects) == (option['id'] == choice['default']),
+                    'only the default must have empty effects')
+            for effect in effects:
+                require(isinstance(effect, dict) and not effect.keys() - {
+                    'objects', 'assemblies', 'pivot', 'yawDegrees', 'translation', 'hidden'}, 'invalid effect')
+                objects, groups = effect.get('objects', []), effect.get('assemblies', [])
+                require(isinstance(objects, list) and isinstance(groups, list) and (objects or groups),
+                        'missing effect targets')
+                hide = effect.get('hidden', False)
+                require(type(hide) is bool and (hide or 'translation' in effect or 'yawDegrees' in effect),
+                        'missing choice effect')
+                for key in ('pivot', 'translation'):
+                    v = effect.get(key, [0, 0, 0])
+                    require(isinstance(v, list) and len(v) == 3 and all(type(x) in (int, float)
+                            and abs(x) <= 1e6 for x in v), 'invalid choice vector')
+                yaw = effect.get('yawDegrees', 0)
+                require(type(yaw) in (int, float) and abs(yaw) <= 360, 'invalid choice angle')
+                for names, kind in ((objects, 'object'), (groups, 'assembly')):
+                    for name in names:
+                        targets = resolve(kind, name)
+                        for owners, applies in ((hidden, hide), (moved, 'translation' in effect or 'yawDegrees' in effect)):
+                            if applies:
+                                require(owners.isdisjoint(targets), 'conflicting choice effects')
+                                owners.update(targets)
+    require(hidden.isdisjoint(triggers), 'cannot hide a trigger')
+
+
 def check(folder):
     manifest = folder / 'manifest.json'
     require(not manifest.is_symlink(), 'linked manifest')
@@ -236,6 +306,7 @@ def check(folder):
         print(key, size, stage['meshNodes'], sorted(channels))
     if 'cutaway' in data:
         resolve_cutaway(data, data['cutaway'])
+    check_choices(data)
     return data
 
 

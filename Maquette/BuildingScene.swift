@@ -252,9 +252,47 @@ import simd
         return nil
     }
 
+    let choices: [Building.Choice]
+    private(set) var alternatives = Set<String>()
+    var choiceError: String?
+
+    func selectChoice(_ id: String, option: String) throws {
+        guard let choice = choices.first(where: { $0.id == id }),
+              choice.options.contains(where: { $0.id == option }) else { throw PackageIssue("Unknown model choice.") }
+        let active = option != choice.default
+        guard active != alternatives.contains(id) else { return }
+        var next = edits
+        for (part, transform) in choice.transforms { next.transforms[part] = active ? transform : nil }
+        if active { next.hiddenParts.formUnion(choice.hidden) } else { next.hiddenParts.subtract(choice.hidden) }
+        try update(next, floor: selectedFloor, season: sunlight.mode.season)
+        if active { alternatives.insert(id) } else { alternatives.remove(id) }
+    }
+
+    // Use the actual displayed camera, including Gyro. A closer unassigned
+    // surface blocks the tap; don't search through walls for a trigger.
+    func activate(at point: CGPoint, in size: CGSize, camera: simd_float4x4) -> Bool {
+        guard !choices.isEmpty, size.width > 0, size.height > 0 else { return false }
+        let viewport = SIMD2(Float(size.width), Float(size.height))
+        let projection = framing.projection(in: size).projection.projectionMatrix(aspectRatio: viewport.x / viewport.y)
+        func world(_ depth: Float) -> SIMD3<Float> {
+            SceneGraph.unprojectPoint([Float(point.x), Float(point.y), depth], viewSize: viewport,
+                                      cameraMatrix: camera, projectionMatrix: projection)
+        }
+        guard let hit = graph.hitTest(segmentFrom: world(0), to: world(1)).first,
+              let part = placement(for: hit.node.id)?.object?.id,
+              let choice = choices.first(where: { $0.hits.contains(part) }),
+              let option = choice.options.first(where: { ($0.id == choice.default) == alternatives.contains(choice.id) })
+        else { return false }
+        do { try selectChoice(choice.id, option: option.id) }
+        catch { choiceError = error.localizedDescription }
+        return true
+    }
+
     func apply(_ edit: StageContents.Edit) throws {
         var next = edit
         next.cut = activeCut
+        next.transforms = edits.transforms
+        next.hiddenParts = edits.hiddenParts
         try update(next, floor: selectedFloor, season: sunlight.mode.season)
     }
 
@@ -289,7 +327,9 @@ import simd
     }
 
     init(_ opening: Building.Opening, environment: LightingEnvironment, floors: [Building.Floor], hasSurround: Bool,
-         solar: Building.SolarTable?, skybox: Skybox?, cutaway: Cutaway? = nil) throws {
+         solar: Building.SolarTable?, skybox: Skybox?, cutaway: Cutaway? = nil,
+         choices: [Building.Choice] = []) throws {
+        self.choices = choices
         self.cutaway = cutaway
         self.solar = solar
         self.floors = floors

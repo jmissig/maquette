@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "camera": {"eye": [-5, -10, 8], "target": [0, 0, 0.5], "width": 11, "height": 8},
+  "building": {"shared": ["Collection"]},
+  "floors": [{"id": "roof", "label": "Roof"}, {"id": "entry", "label": "G", "cutY": 1.4}],
+  "choices": [
+    {
+      "id": "bedroom.layout", "label": "Bedroom layout", "default": "window",
+      "triggers": [{"assembly": "bed"}, {"assembly": "linen"}],
+      "options": [
+        {"id": "window", "label": "Window wall", "effects": []},
+        {"id": "side", "label": "Side wall", "effects": [
+          {"assemblies": ["bed", "linen", "table"], "pivot": [-1.55, 0, -1],
+           "yawDegrees": -90, "translation": [3.35, 0, 1]}
+        ]}
+      ]
+    },
+    {
+      "id": "lamp.shade", "label": "Lampshade", "default": "on",
+      "triggers": [{"object": "base"}],
+      "options": [
+        {"id": "on", "label": "With shade", "effects": []},
+        {"id": "off", "label": "Without shade", "effects": [{"objects": ["shade"], "hidden": true}]}
+      ]
+    }
+  ]
+}

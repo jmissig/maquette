@@ -112,6 +112,101 @@ nonisolated struct Building: Decodable {
         let verticalFOV: Float?
     }
 
+    // Compile authored assembly references to part IDs once, before loading
+    // geometry. A part can move with one choice and be hidden by another.
+    nonisolated struct Choice: Decodable {
+        nonisolated struct Trigger: Decodable {
+            let assembly, object: String?
+        }
+        nonisolated struct Effect: Decodable {
+            let assemblies, objects: [String]?
+            let translation, pivot: SIMD3<Float>?
+            let yawDegrees: Float?
+            let hidden: Bool?
+        }
+        nonisolated struct Option: Decodable {
+            let id, label: String
+            let effects: [Effect]
+        }
+        let id, label, `default`: String
+        let triggers: [Trigger]
+        let options: [Option]
+
+        private enum CodingKeys: CodingKey { case id, label, `default`, triggers, options }
+        private(set) var hits = Set<String>()
+        private(set) var transforms: [String: simd_float4x4] = [:]
+        private(set) var hidden = Set<String>()
+
+        static func resolve(_ input: [Choice], stages: [Stage]) throws -> [Choice] {
+            guard !input.isEmpty else { return [] }
+            var parts = Set<String>(), groups: [String: Set<String>] = [:]
+            for stage in stages where stage.isBuilding {
+                for part in stage.objects ?? [] {
+                    guard let id = part.id else { continue }
+                    parts.insert(id)
+                    if let group = part.assembly { groups[group, default: []].insert(id) }
+                }
+            }
+            func targets(_ objects: [String], _ assemblies: [String]) throws -> Set<String> {
+                var result = Set(objects)
+                guard result.count == objects.count, result.isSubset(of: parts) else {
+                    throw PackageIssue("Unknown or repeated choice object.")
+                }
+                for name in assemblies {
+                    guard let group = groups[name], group.isDisjoint(with: result) else {
+                        throw PackageIssue("Unknown or overlapping choice assembly.")
+                    }
+                    result.formUnion(group)
+                }
+                guard !result.isEmpty else { throw PackageIssue("Missing choice targets.") }
+                return result
+            }
+            func named(_ value: String) -> Bool { !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            var ids = Set<String>(), triggers = Set<String>(), moved = Set<String>(), hidden = Set<String>()
+            return try input.map { choice in
+                var result = choice
+                guard named(choice.id), named(choice.label), ids.insert(choice.id).inserted,
+                      !choice.triggers.isEmpty, choice.options.count == 2,
+                      Set(choice.options.map(\.id)).count == 2,
+                      choice.options.contains(where: { $0.id == choice.default }),
+                      choice.options.allSatisfy({ named($0.id) && named($0.label)
+                          && $0.effects.isEmpty == ($0.id == choice.default) })
+                else { throw PackageIssue("Expected a unique choice with a baseline and an alternative.") }
+                for hit in choice.triggers {
+                    guard (hit.object == nil) != (hit.assembly == nil) else { throw PackageIssue("Ambiguous trigger.") }
+                    let keys = try targets(hit.object.map { [$0] } ?? [], hit.assembly.map { [$0] } ?? [])
+                    guard triggers.isDisjoint(with: keys) else { throw PackageIssue("Duplicate trigger.") }
+                    triggers.formUnion(keys)
+                    result.hits.formUnion(keys)
+                }
+                for effect in choice.options.flatMap(\.effects) {
+                    let keys = try targets(effect.objects ?? [], effect.assemblies ?? [])
+                    let yaw = effect.yawDegrees ?? 0
+                    let pivot = effect.pivot ?? .zero, delta = effect.translation ?? .zero
+                    let moves = effect.yawDegrees != nil || effect.translation != nil
+                    guard moves || effect.hidden == true, abs(yaw) <= 360,
+                          simd_reduce_max(abs(pivot)) <= 1e6, simd_reduce_max(abs(delta)) <= 1e6
+                    else { throw PackageIssue("Invalid choice effect.") }
+                    if moves {
+                        guard moved.isDisjoint(with: keys) else { throw PackageIssue("Conflicting placements.") }
+                        moved.formUnion(keys)
+                        var matrix = simd_float4x4(simd_quatf(angle: yaw * .pi / 180, axis: [0, 1, 0]))
+                        matrix.columns.3 = SIMD4(pivot + delta, 1) - matrix * SIMD4(pivot, 0)
+                        for key in keys { result.transforms[key] = matrix }
+                    }
+                    if effect.hidden == true {
+                        guard hidden.isDisjoint(with: keys) else { throw PackageIssue("Conflicting visibility.") }
+                        hidden.formUnion(keys)
+                        result.hidden.formUnion(keys)
+                    }
+                }
+                guard hidden.isDisjoint(with: triggers) else { throw PackageIssue("A choice cannot hide a trigger.") }
+                return result
+            }
+        }
+    }
+
+    private(set) var choices: [Choice]?
     let locations: [Location]?
     let cutaway: Cutaway?
     let floors: [Floor]?
@@ -133,7 +228,7 @@ nonisolated struct Building: Decodable {
     }
 
     static func decode(_ data: Data) throws -> Self {
-        let building = try JSONDecoder().decode(Self.self, from: data)
+        var building = try JSONDecoder().decode(Self.self, from: data)
         guard building.version == 1 else { throw PackageIssue("Unsupported Maquette version \(building.version).") }
         _ = try building.opening.transform()
         if let sky = building.skybox {
@@ -216,6 +311,7 @@ nonisolated struct Building: Decodable {
         if seen.contains("rim") && !seen.contains("ground") {
             throw PackageIssue("A display rim needs local ground.")
         }
+        if let choices = building.choices { building.choices = try Choice.resolve(choices, stages: building.stages) }
         try building.cutaway?.validate(in: building)
         return building
     }

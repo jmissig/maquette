@@ -34,6 +34,8 @@ A [solar table and seasonal tags](docs/export.md#sun-and-seasons) make the compa
 
 In Iso and 2D, zoom in until the shorter side of the view spans 3 metres. Smaller opening frames stay available at their original scale.
 
+In a model with [layout choices](docs/export.md#model-choices), tap or click an assigned item such as the bed to switch arrangements. Tap it in its new position to switch back. The view stays put. Reopening the model starts with the original arrangement.
+
 To orbit a room, pan it to the middle of the screen in Iso and choose Perspective. The heading, center and scale at the pivot carry over. A one-finger drag orbits that point, not the point where the drag starts. Two-finger panning moves the pivot horizontally through the model, not up into the air. Pinching uses the same horizontal plane under your fingers, with limited reach near the horizon. Returning to Iso keeps the heading and center and restores the 30° angle.
 
 - **iPad and iPhone:** drag one finger to pan in Iso or 2D, or to orbit in Perspective and Gyro. Slide two fingers to pan and pinch to zoom. In Iso, twist two fingers to turn the model around its vertical axis. The viewing angle stays 30° above level and walls stay upright. Combine all three gestures freely.

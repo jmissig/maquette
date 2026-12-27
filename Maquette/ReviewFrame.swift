@@ -1,5 +1,6 @@
 #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
 import AppKit
+import GeometryLite3D
 import SwiftUI
 import SwiftMesh
 import Metal
@@ -87,6 +88,57 @@ enum ReviewFrame {
         print("Assembly, picking, shared mesh movement, visibility and pass changes passed.")
     }
 
+    // Exercise the same hit and publication paths as the live bed tap.
+    private static func checkChoices(_ scene: BuildingScene, output: URL) throws {
+        let layout = "bedroom.layout"
+        let start = scene.framing.savedPose
+        func hit(_ x: Float, _ z: Float) -> String? {
+            let hit = scene.graph.hitTest(segmentFrom: [x, 4, z], to: [x, -1, z]).first
+            return hit.flatMap { scene.placement(for: $0.node.id)?.object?.id }
+        }
+        func tap(_ position: SIMD3<Float>) -> Bool {
+            let camera = scene.framing.viewMatrix(in: size)
+            let point = project(position, scene: scene, size: size)
+            return scene.activate(at: point, in: size, camera: camera)
+        }
+        guard hit(-1.55, -0.68) == "quilt", hit(-2.98, -1.73) == "shade",
+              let floor = scene.floors.last, let roof = scene.floors.first else {
+            throw PackageIssue("Expected the synthetic bedroom.")
+        }
+        try render(scene, to: output.appendingPathExtension("original.png"))
+        precondition(tap([-1.55, 0.73, -0.68]))
+        precondition(hit(-1.55, -0.68) != "quilt" && hit(1.48, 0) == "quilt" && hit(2.53, -1.43) == "shade")
+        let revision = scene.revision
+        try scene.selectChoice(layout, option: "side")
+        precondition(scene.revision == revision)
+        try render(scene, to: output.appendingPathExtension("side.png"))
+        try scene.selectChoice("lamp.shade", option: "off")
+        precondition(hit(2.53, -1.43) == "base")
+        scene.selectFloor(floor)
+        precondition(hit(1.48, 0) == "quilt" && hit(2.53, -1.43) == "base")
+        scene.selectFloor(roof)
+        precondition(tap([1.48, 0.73, 0]))
+        precondition(hit(-2.98, -1.73) == "base" && scene.alternatives == ["lamp.shade"])
+        try scene.selectChoice("lamp.shade", option: "on")
+        for mode in [CameraMode.elevation(.overhead), .perspective] {
+            scene.framing.mode = mode
+            let before = scene.framing.savedPose
+            precondition(tap([-1.55, 0.73, -0.68]) && tap([1.48, 0.73, 0]))
+            precondition(scene.alternatives.isEmpty && scene.framing.savedPose == before)
+        }
+        scene.framing.mode = .iso
+        precondition(scene.framing.savedPose == start && hit(-2.98, -1.73) == "shade")
+        try render(scene, to: output.appendingPathExtension("restored.png"))
+        print("Layout, visibility, floor, picking, camera and restoration passed.")
+    }
+
+    private static func project(_ position: SIMD3<Float>, scene: BuildingScene, size: CGSize) -> CGPoint {
+        let viewport = SIMD2(Float(size.width), Float(size.height))
+        let point = SceneGraph.projectPoint(position, viewSize: viewport, cameraMatrix: scene.framing.viewMatrix(in: size),
+            projectionMatrix: scene.framing.projection(in: size).projection.projectionMatrix(aspectRatio: viewport.x / viewport.y))
+        return CGPoint(x: CGFloat(point.x), y: CGFloat(point.y))
+    }
+
     private static func checkDemand(_ scene: BuildingScene) throws {
         let demand = scene.demand
         precondition(!demand.settled)
@@ -138,6 +190,35 @@ enum ReviewFrame {
             scene.setSunlight(Sunlight(mode: .summer))
         }
         var initial = try await settled(after: 0)
+        if scene.choices.contains(where: { $0.id == "bedroom.layout" }) {
+            func surface(in view: NSView) -> CameraInput.Surface? {
+                if let input = view as? CameraInput.Surface { return input }
+                for child in view.subviews {
+                    if let input = surface(in: child) { return input }
+                }
+                return nil
+            }
+            let before = scene.framing.savedPose
+            for (index, x) in [Float(-1.55), 1.48].enumerated() {
+                guard let content = window.contentView, let input = surface(in: content) else {
+                    throw PackageIssue("Missing camera input surface.")
+                }
+                let point = project([x, 0.73, index == 0 ? -0.68 : 0], scene: scene, size: input.bounds.size)
+                let location = input.convert(point, to: nil)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+                        throw PackageIssue("Could not create click.")
+                    }
+                    window.sendEvent(event)
+                }
+                guard scene.alternatives.contains("bedroom.layout") == (index == 0),
+                      scene.framing.savedPose == before else { throw PackageIssue("Bed click failed.") }
+                initial = try await settled(after: initial)
+            }
+            print("Live bed click and return passed.")
+        }
         if !session.locations.isEmpty, let floor = scene.selectedFloor {
             let before = scene.framing.savedPose
             session.enterLocations()
@@ -435,7 +516,7 @@ enum ReviewFrame {
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--render-cutaways", "--render-background", "--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-resume", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--check-choices", "--render-cutaways", "--render-background", "--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-resume", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
                 if args[1] == "--check-floors" {
@@ -503,6 +584,10 @@ enum ReviewFrame {
                 guard let scene = session.scene else { throw PackageIssue("No scene loaded.") }
                 if ["--render-model", "--render-site", "--render-lighting", "--check-shadows"].contains(args[1]) {
                     scene.framing.mode = .reference
+                }
+                if args[1] == "--check-choices" {
+                    try checkChoices(scene, output: output)
+                    exit(0)
                 }
                 if args[1] == "--render-cutaways" {
                     try await cutaways(scene, session: session, to: output)

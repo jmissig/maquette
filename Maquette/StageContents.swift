@@ -92,6 +92,8 @@ final class StageContents {
         var highlight: Placement.Selection?
         var translucent: Set<Placement.Selection> = []
         var hiddenLayers: Set<String> = []
+        var transforms: [String: simd_float4x4] = [:]
+        var hiddenParts: Set<String> = []
         var offsets: [Placement.Selection: SIMD3<Float>] = [:]
     }
 
@@ -189,6 +191,8 @@ final class StageContents {
         return !handles.values.contains { handle in
             if let ids = handle.object?.rooms, !rooms.isDisjoint(with: ids) { return true }
             if let ids = handle.object?.layers, !layers.isDisjoint(with: ids) { return true }
+            if let id = handle.object?.id, old.transforms[id] != edit.transforms[id]
+                || old.hiddenParts.contains(id) != edit.hiddenParts.contains(id) { return true }
             guard let key = handle.selection else { return false }
             return old.offsets[key] != edit.offsets[key]
                 || old.translucent.contains(key) != edit.translucent.contains(key)
@@ -214,6 +218,11 @@ final class StageContents {
         var sectionVertices = 0
         var pose = original.restPose
         for (index, handle) in handles {
+            // Apply the shared world-space change before clipping and building
+            // both the graph proxies and resident draw records.
+            if let id = handle.object?.id, let transform = edit.transforms[id] {
+                pose.worldMatrices[index] = transform * pose.worldMatrices[index]
+            }
             guard let key = handle.selection, let delta = edit.offsets[key] else { continue }
             pose.worldMatrices[index].columns.3 += SIMD4(delta, 0)
         }
@@ -222,6 +231,7 @@ final class StageContents {
         for item in original.opaqueInstances + original.blendedInstances {
             guard let handle = handles[item.nodeIndex], let mesh = graphMeshes[item.primitive.key],
                   pose.isVisible(item.nodeIndex) else { continue }
+            if let id = handle.object?.id, edit.hiddenParts.contains(id) { continue }
             if let seasons = handle.object?.seasons, !seasons.contains(season) { continue }
             if let layers = handle.object?.layers, !edit.hiddenLayers.isDisjoint(with: layers) { continue }
             if let rooms = handle.object?.rooms, !edit.hiddenRooms.isDisjoint(with: rooms) { continue }
@@ -383,7 +393,7 @@ final class StageContents {
         }
         if !opaque.isEmpty {
             let unchanged = opaque.count == original.opaqueInstances.count
-                && original.blendedInstances.isEmpty && edit.offsets.isEmpty
+                && original.blendedInstances.isEmpty && edit.offsets.isEmpty && edit.transforms.isEmpty
                 && edit.highlight == nil && edit.translucent.isEmpty
             let model = unchanged ? original : try builder.build()
             let resident = ResidentStage(model: model, order: order, slots: slots)
