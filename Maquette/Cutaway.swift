@@ -31,9 +31,14 @@ nonisolated struct Cutaway: Decodable {
         var rooms: Set<String> = []
         var walls: Set<String> = []
         var overheads: Set<String> = []
-        var loweredGroups: Set<String> { walls.union(overheads) }
+        var scenery: Set<String> = []
+        var loweredGroups: Set<String> { walls.union(overheads).union(scenery) }
         var lower: [String: Float] = [:]
         var hidden: Set<String> = []
+    }
+
+    struct Blocker {
+        var min, max: SIMD3<Float>
     }
 
     struct Level: Decodable {
@@ -42,6 +47,24 @@ nonisolated struct Cutaway: Decodable {
         let rooms: [Room]
         let walls: [Wall]
         let groups: [Group]?
+
+        // A 30° Iso ray can travel sqrt(3) metres horizontally per metre
+        // above the room plane. Room AABBs overestimate reach at every yaw.
+        func candidates(_ blockers: [String: Blocker]) -> [String: Blocker] {
+            let targets = rooms.compactMap { room -> (SIMD2<Float>, SIMD2<Float>, Float)? in
+                guard let start = room.outline.first else { return nil }
+                return (room.outline.reduce(start, simd_min), room.outline.reduce(start, simd_max),
+                        (room.baseY ?? baseY) + lowHeight)
+            }
+            return blockers.filter { _, box in
+                let lo = SIMD2(box.min.x, box.min.z), hi = SIMD2(box.max.x, box.max.z)
+                return targets.contains { minXZ, maxXZ, y in
+                    let gap = simd_max(.zero, simd_max(minXZ - hi, lo - maxXZ))
+                    let rise = box.max.y - y
+                    return rise > 0 && length_squared(gap) <= 3.001 * rise * rise
+                }
+            }
+        }
 
         // Clip a footprint against a half-plane in document XZ. Clipping a
         // concave room can leave zero-width bridges; signed area cancels them.
@@ -69,7 +92,8 @@ nonisolated struct Cutaway: Decodable {
             return abs(sum) * 0.5
         }
 
-        func decision(pose: simd_float4x4, halfSpan: SIMD2<Float>, ceiling: Float, previous: Decision) -> Decision {
+        func decision(pose: simd_float4x4, halfSpan: SIMD2<Float>, ceiling: Float, previous: Decision,
+                      blockers: [String: Blocker] = [:]) -> Decision {
             let eye = pose.columns.3
             let back = pose.columns.2
             let toward = SIMD2(back.x, back.z)
@@ -101,6 +125,29 @@ nonisolated struct Cutaway: Decodable {
                 result.rooms.insert(room.id)
             }
             guard !visible.isEmpty else { return Decision() }
+            // Project only the portion above the target plane, away from the
+            // eye. The swept XZ rectangle has edge normals X, Z and right.
+            for (id, box) in blockers {
+                let lo = SIMD2(box.min.x, box.min.z), hi = SIMD2(box.max.x, box.max.z)
+                let mid = (lo + hi) / 2, radius = dot(abs(right), (hi - lo) / 2)
+                guard abs(dot(mid - SIMD2(eye.x, eye.z), right)) <= halfSpan.x + radius + 0.12 else { continue }
+                for target in visible where box.max.y > target.y {
+                    let a = toward * (max(0, box.min.y - target.y) / back.y)
+                    let b = toward * ((box.max.y - target.y) / back.y)
+                    let lower = lo - simd_max(a, b), upper = hi - simd_min(a, b)
+                    var polygon = Self.clip(target.polygon, normal: right, limit: dot(mid, right) + radius)
+                    polygon = Self.clip(polygon, normal: -right, limit: -dot(mid, right) + radius)
+                    polygon = Self.clip(polygon, normal: [1, 0], limit: upper.x)
+                    polygon = Self.clip(polygon, normal: [-1, 0], limit: -lower.x)
+                    polygon = Self.clip(polygon, normal: [0, 1], limit: upper.y)
+                    polygon = Self.clip(polygon, normal: [0, -1], limit: -lower.y)
+                    let threshold = min(0.12, halfSpan.x * halfSpan.y * 0.1)
+                    if Self.area(polygon) > threshold * (last.scenery.contains(id) ? 0.5 : 1) {
+                        result.scenery.insert(id)
+                        break
+                    }
+                }
+            }
             for wall in walls {
                 let edge = normalize(wall.to - wall.from)
                 let normal = SIMD2(-edge.y, edge.x)
@@ -136,7 +183,7 @@ nonisolated struct Cutaway: Decodable {
                 }
             }
             // Avoid resolving thousands of part IDs on every gesture sample.
-            if result.rooms == last.rooms && result.walls == last.walls { return last }
+            if result.rooms == last.rooms && result.walls == last.walls && result.scenery == last.scenery { return last }
             for group in groups ?? [] where group.role == .overhead && !result.rooms.isDisjoint(with: group.rooms) {
                 result.overheads.insert(group.id)
                 result.hidden.formUnion(group.parts)
@@ -183,14 +230,14 @@ nonisolated struct Cutaway: Decodable {
                 }
             }
             for wall in level.walls {
-                guard !wall.id.isEmpty, ids.insert(wall.id).inserted, wall.from != wall.to,
+                guard !wall.id.isEmpty, !wall.id.hasPrefix("iso-site:"), ids.insert(wall.id).inserted, wall.from != wall.to,
                       wall.left != wall.right, [wall.left, wall.right].compactMap({ $0 }).allSatisfy(rooms.contains)
                 else { throw error }
                 try bind(wall.lower)
                 if let hide = wall.hide { try bind(hide) }
             }
             for group in level.groups ?? [] {
-                guard !group.id.isEmpty, ids.insert(group.id).inserted, !group.rooms.isEmpty,
+                guard !group.id.isEmpty, !group.id.hasPrefix("iso-site:"), ids.insert(group.id).inserted, !group.rooms.isEmpty,
                       rooms.isSuperset(of: group.rooms), Set(group.rooms).count == group.rooms.count else { throw error }
                 try bind(group.parts)
             }

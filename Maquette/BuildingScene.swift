@@ -163,7 +163,19 @@ import simd
         guard framing.mode == .iso, size.width > 0, size.height > 0, let ceiling = floor?.cutY,
               let level = cutaway?.levels.first(where: { $0.floor == floor?.id }) else { return .init() }
         let halfSpan = framing.halfHeight(in: size) * SIMD2(Float(size.width / size.height), 1)
-        return level.decision(pose: framing.matrix, halfSpan: halfSpan, ceiling: ceiling, previous: activeCut)
+        return level.decision(pose: framing.matrix, halfSpan: halfSpan, ceiling: ceiling,
+                              previous: activeCut, blockers: siteBlockers)
+    }
+
+    @ObservationIgnored private var siteBlockers: [String: Cutaway.Blocker] = [:]
+
+    // Site snapshots can be shared by several floors with different room layouts.
+    private func collectBlockers(on floor: Building.Floor?) {
+        siteBlockers.removeAll(keepingCapacity: true)
+        guard let floor, floor.cutY != nil else { return }
+        for stage in contents.values where stage.info.isoBlockers != nil && stage.info.includes(floor) {
+            siteBlockers.merge(stage.blockers(on: floor.id)) { _, new in new }
+        }
     }
 
     @ObservationIgnored private var fades: [String: Cutaway.Fade] = [:]
@@ -252,15 +264,17 @@ import simd
         }
         for (stage, snapshot) in pending { stage.publish(snapshot) }
         edits = edit
-        if !pending.isEmpty || floor != selectedFloor { settleCut() }
+        if !pending.isEmpty || floor != selectedFloor {
+            collectBlockers(on: floor)
+            edits.cut = decision(on: floor)
+            settleCut()
+        }
     }
 
     func selectFloor(_ floor: Building.Floor) {
         sectionError = nil
         guard floor != selectedFloor, floors.contains(floor) else { return }
-        var next = edits
-        next.cut = decision(on: floor)
-        do { try update(next, floor: floor, season: sunlight.mode.season) } catch {
+        do { try update(edits, floor: floor, season: sunlight.mode.season) } catch {
             sectionError = error.localizedDescription
             return
         }
@@ -368,18 +382,22 @@ import simd
         if let order = ResidentStage.order(for: stage), asset.container.document.supportsResidentGeometry,
            !asset.hasTransmission {
             let storage = try StageContents(asset.model, stage: info, order: order)
-            if info.isBuilding { storage.cutaway = cutaway }
+            if info.isBuilding || info.isoBlockers != nil { storage.cutaway = cutaway }
             // While loading a deferred interior the complete roof is still
             // displayed. Its first snapshot should be the requested cut.
             if stage != "interior" || selectedFloor?.cutY != nil {
                 storage.publish(try storage.prepare(edits, floor: selectedFloor, season: sunlight.mode.season))
             }
+            contents[stage] = storage
+            if info.isoBlockers != nil {
+                collectBlockers(on: selectedFloor)
+                refreshCutaway()
+            }
             storage.settle(activeCut.loweredGroups)
             for (key, fade) in fades { storage.setOpacity(fade.opacity, group: key) }
-            contents[stage] = storage
             node = storage.root
         } else {
-            guard info.objects?.isEmpty != false else { throw PackageIssue("Object tags require a static stage.") }
+            guard info.objects?.isEmpty != false, info.isoBlockers == nil else { throw PackageIssue("Object tags require a static stage.") }
             node = try ModelFile.load(asset).node
             boundPackingScratch(in: node, isPlantStage: stage == "plants")
         }

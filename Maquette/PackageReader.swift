@@ -87,6 +87,7 @@ nonisolated struct Building: Decodable {
         let id, file, sha256: String
         let meshNodes: Int
         let objects: [Object]?
+        let isoBlockers: [[Int]]?
         let visibleOn: [String]?
 
         var isBuilding: Bool { ["exterior", "shared", "interior"].contains(id) }
@@ -167,6 +168,13 @@ nonisolated struct Building: Decodable {
             else { throw PackageIssue("Invalid saved camera location.") }
         }
         for stage in building.stages {
+            if let groups = stage.isoBlockers {
+                var nodes = Set<Int>()
+                guard ["plants", "neighborhood"].contains(stage.id), !groups.isEmpty,
+                      groups.allSatisfy({ group in
+                          !group.isEmpty && group.allSatisfy { $0 >= 0 && nodes.insert($0).inserted }
+                      }) else { throw PackageIssue("Invalid Iso scenery groups.") }
+            }
             if let membership = stage.visibleOn {
                 guard !stage.isBuilding, !membership.isEmpty, Set(membership).count == membership.count,
                       floorIDs.isSuperset(of: membership) else {

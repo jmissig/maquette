@@ -58,9 +58,21 @@ The final composition owns the join: shell, fit-out and detail authors supply
 stable, globally unique part IDs; the integrator links them after registration.
 Selectors expand across shared, interior and exterior stages to sorted ID arrays
 in `manifest.json → cutaway`. List both skin variants if relevant; the viewer
-must only affect the active one. No site stages in v1. A part has one owner
+must only affect the active one. Site stages use separate groups below. A part has one owner
 per floor. If a single mesh spans incompatible behaviors, split it at source.
 A cross-storey element that cannot be split should stay out of this first pass.
+
+### Optional site blockers
+
+On a static `plants` or `neighborhood` stage, set e.g.
+`"isoBlockers": [[0, 2], [5]]`. Each nonempty list is one unit of visibility:
+one tree including trunk and leaves, or one neighboring building including
+its roof, trim and glazing. Use disjoint glTF mesh node indices resolved
+from the source registry for that export. Leave roads, terrain and snow out.
+Keep unrelated buildings separate. This does not change selection or layer IDs.
+The prefix `iso-site:` is reserved for the viewer's derived fade groups.
+Earlier viewers ignore this optional field. The uncut view and other modes
+retain normal site visibility.
 
 ### Check and hand off
 
@@ -100,8 +112,21 @@ margin near edge-on. Overhead groups clear for any participating room.
 For walls outside those rooms, the viewer projects the run from the normal
 section height onto the target plane. It lowers the run when that projected
 area overlaps enough visible floor. This is an estimate, not per-mesh depth
-testing. It does not remove independent obstruction groups or hide vegetation
-or neighboring roofs.
+testing. Independent room obstruction groups remain inactive. For explicit
+site blockers the viewer projects the group's visible world bounds above each
+target plane along the viewing ray. Overlap with the visible room polygon
+fades the group as a whole; a smaller release threshold limits flicker.
+Loose bounds can clear a group before any solid face overlaps.
+
+Each site snapshot prefilters candidates for each floor. A 30° Iso ray reaches
+at most √3 times the height above a room plane in horizontal distance. Reject
+groups below that plane or beyond that reach from every room's footprint bounds,
+with a small numerical margin. Reuse the lists while turning, panning and zooming.
+
+Visible opaque and masked parts stay batched. Only during a partial fade do the
+same picking and shadow nodes switch to full meshes in the transparent pass.
+Hidden groups have no draw entries. Authored glass stays in the sorted pass and
+inherits group opacity. No mesh conversion or stage rebuild runs on a fade tick.
 
 On each floor the viewer prepares a permanent low wall and an upper section
 with its authored attachments. Closed wall sections get a top face using
@@ -118,6 +143,9 @@ ordinary controls at the same poses. The output folder must already exist.
 ```sh
 MAQUETTE_FLOOR=entry MAQUETTE_ROOM=study "$APP" --render-cutaways "$MODEL" "$work/study.png"
 ```
+
+For tagged site stages the check also exercises a fade, reversal, disappearance
+and return, comparing full and motion visibility, picking IDs and caster flags.
 
 For a continuous sequence, add `MAQUETTE_MOVIE=1` and optionally
 `MAQUETTE_ZOOM=5`. This writes 210 numbered 960×540 PNGs at a simulated

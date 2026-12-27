@@ -7,8 +7,13 @@ Keep SceneSprockets and its physically based materials. **Use the graph to descr
 ## Local rollout results
 
 The main path now keeps imported geometry. A small graph proxy per placement supplies
-bounds, picking, statistics and shadow casters. Motion filters out all but one owner per
-resident order before expensive entry work; the framework still scans category bits.
+bounds, picking, statistics and shadow casters. Motion normally filters out all but one owner
+per resident order before expensive entry work; the framework still scans category
+bits. On a cut, each independently fading [site group](cutaway.md#optional-site-blockers)
+that can reach a room also keeps one representative in the same draw. The renderer
+derives a dense slot mask from the immutable frame entries, not live graph nodes.
+Slot zero is always enabled. Missing representatives turn off their whole group
+in the existing per-node visibility mask for both motion and full-quality shading.
 All eligible opaque/masked draws use the same stage renderer in live and offscreen
 views. Mixed stages build instance lists over existing buffers, not new vertex arrays.
 Glass stays in a single sorted graph pass. Untagged unsupported content (including

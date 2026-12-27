@@ -21,6 +21,26 @@ struct CutawayChecks {
             return level.decision(pose: pose, halfSpan: SIMD2(repeating: span), ceiling: 1.4, previous: previous)
         }
         let near = view(1, 1)
+        // Same room and wall state; only the scenery changes as the eye turns.
+        let tree = Cutaway.Blocker(min: [-2.2, 0, 2], max: [-1.8, 6, 3])
+        let house = Cutaway.Blocker(min: [-3, 0, -5], max: [-1, 4, -2])
+        func scenery(_ x: Float, _ z: Float, previous: Cutaway.Decision = .init()) -> Cutaway.Decision {
+            var pose = matrix_identity_float4x4
+            pose.columns.2 = SIMD4(x, 1, z, 0)
+            pose.columns.3 = SIMD4(-2 + x * 10, 9.8, z * 10, 1)
+            return level.decision(pose: pose, halfSpan: SIMD2(repeating: 0.75), ceiling: 1.4,
+                                  previous: previous, blockers: ["tree": tree, "house": house])
+        }
+        let far = Cutaway.Blocker(min: [30, 0, 20], max: [32, 3, 25])
+        let low = Cutaway.Blocker(min: [-2, -2, 0], max: [-1, -1, 1])
+        let tall = Cutaway.Blocker(min: [30, 0, 20], max: [32, 25, 25])
+        let candidates = level.candidates(["tree": tree, "house": house, "low": low, "far": far, "tall": tall])
+        precondition(Set(candidates.keys) == ["tree", "house", "tall"])
+        let front = scenery(0, 1)
+        precondition(front.scenery == ["tree"] && front.loweredGroups.contains("tree"))
+        precondition(scenery(0, -1, previous: front).scenery == ["house"])
+        precondition(scenery(1, 1, previous: front).scenery.isEmpty)
+        precondition(view(0, 1, previous: front).scenery.isEmpty)
         precondition(near.walls == ["front", "shared"] && near.hidden == ["lamp", "door"])
         precondition(near.lower["b"] == 0.3 && abs((near.lower["a"] ?? 0) + 0.2) < 0.001)
         precondition(view(-1, 1).walls == ["front"])

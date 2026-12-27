@@ -396,6 +396,10 @@ Manifest excerpt with an exterior and an indoor view:
 
 The viewer never writes camera changes back to the package.
 
+For optional camera-dependent tree and neighbor groups, see
+[Iso site blockers](cutaway.md#optional-site-blockers). Resolve these after
+finalizing mesh node order; normal floor and season exclusions still apply.
+
 ## Evidence and remaining checks
 
 On 2026-12-16 the full-site building fixture exported 283 exterior, 1,028 shared and 267 interior mesh nodes. SceneSprockets 21adc34 / MetalSprockets 58d163a imported 283 / 1,283 / 267 primitive instances on Mac without loader or graph warnings. Mesh nodes and material-split primitives differ. Three.js GLTFLoader parsed the same primitive counts with image decoding stubbed, not a browser visual test. Repeated Blender runs varied slightly in UV floats; SHA-256 identifies an artifact, not semantic equality.

@@ -581,6 +581,51 @@ enum ReviewFrame {
         }
     }
 
+    // Exercise the handoff on the real graph. One opaque slot can contain
+    // many primitives; all must leave the resident draw together, even in motion.
+    private static func checkScenery(_ scene: BuildingScene, floor: Building.Floor) throws {
+        let stages = scene.contents.values.filter { $0.info.isoBlockers != nil && $0.info.includes(floor) }
+        guard !stages.isEmpty else { return }
+        let lowered = scene.activeCut.loweredGroups
+        defer { for stage in stages { stage.settle(lowered) } }
+        for stage in stages { stage.settle([]) }
+        let full = scene.graph.presentation().meshes
+        for stage in stages {
+            let candidates = stage.blockers(on: floor.id)
+            let entries = full.filter { $0.renderingOrder == stage.order && $0.material is ResidentSurface }
+            print("Iso candidates", stage.label, candidates.count, "resident opaque entries", entries.count)
+            guard let group = candidates.keys.sorted().first(where: { key in
+                guard let index = Int(key.split(separator: ":").last ?? ""),
+                      let members = stage.info.isoBlockers?[index] else { return false }
+                return entries.contains { entry in
+                    guard let node = stage.picking[entry.nodeID]?.node else { return false }
+                    return members.contains(node)
+                }
+            }), let index = Int(group.split(separator: ":").last ?? ""),
+                  let members = stage.info.isoBlockers?[index] else { continue }
+            let ids = Set(stage.picking.compactMap { members.contains($0.value.node) ? $0.key : nil })
+            let solids = entries.filter { ids.contains($0.nodeID) }
+            guard let sample = solids.first?.material as? ResidentSurface, sample.slot != 0 else {
+                throw PackageIssue("Missing resident scenery slot.")
+            }
+            for alpha: Float in [0.5, 0.75, 0, 0.25, 1] {
+                stage.setOpacity(alpha, group: group)
+                let meshes = scene.graph.presentation().meshes
+                let batch = meshes.filter { $0.renderingOrder == stage.order && $0.material is ResidentSurface }
+                let motion = batch.filter { $0.categoryBitMask & ResidentStage.motionMask != 0 }
+                let visible = meshes.filter { ids.contains($0.nodeID) }
+                let slots = sample.stage.activeSlots(batch)
+                guard slots == sample.stage.activeSlots(motion), slots[sample.slot] == (alpha == 1),
+                      batch.count == entries.count - (alpha == 1 ? 0 : solids.count),
+                      visible.count == (alpha == 0 ? 0 : ids.count),
+                      visible.allSatisfy({ $0.opacity == alpha && $0.castsShadow &&
+                          scene.placement(for: $0.nodeID) != nil && (alpha == 1 || $0.isTransparent) })
+                else { throw PackageIssue("Incorrect scenery handoff for \(stage.label) at \(alpha).") }
+            }
+            print("Checked resident, fade, reversal, hidden and restored", stage.label, ids.count, "parts")
+        }
+    }
+
     private static func cutaways(_ scene: BuildingScene, session: ModelSession, to output: URL) async throws {
         let env = ProcessInfo.processInfo.environment
         guard let level = scene.cutaway?.levels.first(where: { $0.floor == env["MAQUETTE_FLOOR"] }),
@@ -591,6 +636,7 @@ enum ReviewFrame {
         session.selectFloor(floor)
         if let id = session.floorRequest { await session.fulfillFloorRequest(id) }
         guard scene.selectedFloor == floor else { throw PackageIssue("Floor load failed.") }
+        try checkScenery(scene, floor: floor)
         let center = room.outline.reduce(SIMD2<Float>.zero, +) / Float(room.outline.count)
         let point = SIMD3(center.x, (room.baseY ?? level.baseY) + level.lowHeight, center.y)
         let initial = scene.framing
@@ -644,6 +690,7 @@ enum ReviewFrame {
             scene.settleCut()
             guard scene.activeCut.rooms.contains(room.id) else { throw PackageIssue("Room not centered.") }
             let cut = scene.activeCut
+            print("Iso scenery hidden:", cut.scenery.sorted())
             print(index, cut.rooms.count, "rooms", cut.walls.sorted(), cut.lower.count, cut.hidden.count)
             let base = output.deletingPathExtension()
             try render(scene, to: base.appendingPathExtension("\(index).png"))

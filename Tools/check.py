@@ -211,6 +211,14 @@ def check(folder):
         require(sum('mesh' in n for n in doc['nodes']) == stage['meshNodes'] > 0, 'mesh count')
         if stage.get('objects'):
             check_static(doc, stage['objects'])
+        if 'isoBlockers' in stage:
+            groups = stage['isoBlockers']
+            require(key in ('plants', 'neighborhood') and isinstance(groups, list) and groups
+                    and all(isinstance(g, list) and g for g in groups), 'invalid Iso scenery groups')
+            members = [i for g in groups for i in g]
+            require(all(type(i) is int and 0 <= i < len(doc['nodes']) and 'mesh' in doc['nodes'][i]
+                        for i in members) and len(set(members)) == len(members), 'invalid Iso scenery nodes')
+            check_static(doc, [{'node': i} for i in members])
         check_objects(stage, doc['nodes'], floors, objects)
         channels = set()
         for mesh in doc['meshes']:

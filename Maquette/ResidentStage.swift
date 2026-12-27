@@ -40,9 +40,11 @@ nonisolated final class ResidentStage {
     #endif
     let model: PBRModel
     let order: Int
-    private let bounds: [(Int, BoundingBox3D)]
+    private let bounds: [(Int, BoundingBox3D, Int)]
+    private let slotCount: Int
 
-    init(model: PBRModel, order: Int) {
+    init(model: PBRModel, order: Int, slots: [Int: Int]) {
+        slotCount = (slots.values.max() ?? 0) + 1
         motion = MotionMatte(model, foliage: order == Self.order(for: "plants"))
         self.model = model
         self.order = order
@@ -51,14 +53,29 @@ nonisolated final class ResidentStage {
             let node = instance.nodeIndex
             boxes[node] = boxes[node].map { $0.union(instance.worldBounds) } ?? instance.worldBounds
         }
-        bounds = boxes.map { ($0.key, $0.value) }
+        bounds = boxes.map { ($0.key, $0.value, slots[$0.key] ?? 0) }
         #if MAQUETTE_PROFILE
         print("resident", order, "matte", motion?.batchCount ?? 0, "nodes", bounds.count, "instances", model.opaqueInstances.count,
               "batches", model.opaqueBatches.count)
         #endif
     }
 
-    func draw(context: RenderContext, lighting: PBRMaterialRenderer) -> AnyElement {
+    // Use this frame's immutable presentation, not mutable graph state. Each
+    // independently fading group contributes one representative even in motion.
+    // Slot zero is ordinary scenery. Missing groups are fading or fully hidden.
+    func activeSlots(_ entries: [SceneGraph.MeshEntry]) -> [Bool] {
+        var active = Array(repeating: false, count: slotCount)
+        active[0] = true
+        if slotCount > 1 {
+            for entry in entries where entry.categoryBitMask & Self.motionMask != 0 {
+                if let surface = entry.material as? ResidentSurface { active[surface.slot] = true }
+            }
+        }
+        return active
+    }
+
+    func draw(entries: [SceneGraph.MeshEntry], context: RenderContext, lighting: PBRMaterialRenderer) -> AnyElement {
+        let active = activeSlots(entries)
         let eye = context.cameraMatrix.columns.3
         let origin = SIMD3(eye.x, eye.y, eye.z)
         var view = context.viewMatrix
@@ -66,7 +83,7 @@ nonisolated final class ResidentStage {
         let volume = Frustum(viewProjection: context.projectionMatrix * view)
         var pose = model.restPose
         var visible = Array(repeating: false, count: pose.worldMatrices.count)
-        for (node, box) in bounds where model.restPose.isVisible(node) {
+        for (node, box, slot) in bounds where active[slot] && model.restPose.isVisible(node) {
             let relative = BoundingBox3D(min: box.min - origin, max: box.max - origin)
             guard volume.intersects(relative) else { continue }
             visible[node] = true
@@ -95,6 +112,7 @@ nonisolated final class ResidentStage {
 nonisolated struct ResidentSurface: SceneMaterial, SamplesShadowsInShader,
     AppliesAmbientOcclusionInShader, ShadowCasterAlphaMaterial {
     let stage: ResidentStage
+    let slot: Int
     let material: PBRSceneMaterial
     var shadowCasterAlpha: ShadowCasterAlpha? { material.shadowCasterAlpha }
 }
@@ -111,7 +129,7 @@ nonisolated final class ResidentRenderer: MaterialRenderer, Equatable {
         guard let surface = entries.first?.material as? ResidentSurface else {
             throw PackageIssue("Missing resident material.")
         }
-        return surface.stage.draw(context: context, lighting: lighting)
+        return surface.stage.draw(entries: entries, context: context, lighting: lighting)
     }
 }
 
