@@ -25,7 +25,8 @@ import Observation
         guard let scene else { return restoring }
         return ViewerState(camera: scene.framing.savedPose, floor: displayedFloor?.id,
                            lighting: scene.sunlight.mode.rawValue, time: scene.sunlight.fraction,
-                           controlsHidden: controlsHidden)
+                           controlsHidden: controlsHidden, locationID: location?.id,
+                           previousCamera: previousCamera?.savedPose)
     }
 
     // Revalidate a complete document after backgrounding, not every interruption.
@@ -54,7 +55,48 @@ import Observation
 
     var displayedFloor: Building.Floor? { pendingFloor ?? scene?.selectedFloor }
 
+    private(set) var locations: [Building.Location] = []
+    private(set) var location: Building.Location?
+    private var previousCamera: OrbitCamera?
+    private var lastLocationID: String?
+
+    func enterLocations() {
+        if let next = locations.first(where: { $0.id == lastLocationID }) ?? locations.first {
+            selectLocation(next)
+        }
+    }
+
+    func selectLocation(_ next: Building.Location) {
+        guard let scene, let floor = scene.floors.first(where: { $0.id == next.floor }) ?? scene.floors.first else { return }
+        if location == nil { previousCamera = scene.framing }
+        location = next
+        lastLocationID = next.id
+        var camera = scene.initialCamera
+        camera.visit(eye: next.eye, target: next.target, verticalFOV: next.verticalFOV ?? 60)
+        scene.framing = camera
+        requestFloor(floor)
+    }
+
     func selectFloor(_ floor: Building.Floor) {
+        guard let scene, scene.floors.contains(floor) else { return }
+        if let previousCamera { scene.framing = previousCamera }
+        previousCamera = nil
+        location = nil
+        requestFloor(floor)
+    }
+
+    func changeMode(_ mode: CameraMode) {
+        if !mode.hasDepth, location != nil, let displayedFloor { selectFloor(displayedFloor) }
+        scene?.framing.mode = mode
+    }
+
+    func resetFraming() {
+        guard let scene else { return }
+        if location != nil, let floor = scene.floors.first { selectFloor(floor) }
+        scene.framing = scene.initialCamera
+    }
+
+    private func requestFloor(_ floor: Building.Floor) {
         guard let scene, scene.floors.contains(floor) else { return }
         // Don't refine the opening pivot from a partially sliced building.
         guard buildingReady else {
@@ -78,7 +120,7 @@ import Observation
     }
 
     func retryFloor() {
-        if let floor = failedFloor ?? scene?.selectedFloor { selectFloor(floor) }
+        if let floor = failedFloor ?? scene?.selectedFloor { requestFloor(floor) }
     }
 
     func fulfillFloorRequest(_ id: UUID) async {
@@ -86,7 +128,7 @@ import Observation
         do {
             try await loadInterior()
             guard !Task.isCancelled, floorRequest == id else { return }
-            if let pendingFloor { selectFloor(pendingFloor) }
+            if let pendingFloor { requestFloor(pendingFloor) }
         } catch {
             guard floorRequest == id else { return }
             if !Task.isCancelled {
@@ -215,7 +257,12 @@ import Observation
                 let environment = try await daylight
                 let panorama = try await skybox
                 try await waitForWindow()
-                model = try BuildingScene(manifest.opening, environment: environment, floors: manifest.floors ?? [],
+                locations = manifest.locations ?? []
+                var floors = manifest.floors ?? []
+                if floors.isEmpty && !locations.isEmpty {
+                    floors = [Building.Floor(id: "", label: String(localized: "Model"), cutY: nil)]
+                }
+                model = try BuildingScene(manifest.opening, environment: environment, floors: floors,
                                           hasSurround: manifest.stages.contains { $0.id == "surround" }, solar: manifest.solar,
                                           skybox: panorama, cutaway: manifest.cutaway)
             }
@@ -224,7 +271,15 @@ import Observation
             if scene == nil {
                 if let state = restoring {
                     var camera = model.framing
-                    camera.restore(state.camera)
+                    if let saved = locations.first(where: { $0.id == state.locationID }) {
+                        var previous = model.initialCamera
+                        if let pose = state.previousCamera { previous.restore(pose) }
+                        previousCamera = previous
+                        location = saved
+                        lastLocationID = saved.id
+                        camera.visit(eye: saved.eye, target: saved.target, verticalFOV: saved.verticalFOV ?? 60)
+                    }
+                    if state.locationID == nil || location != nil { camera.restore(state.camera) }
                     model.framing = camera
                     var light = Sunlight(mode: Sunlight.Mode(rawValue: state.lighting) ?? .overcast)
                     light.fraction = state.time
@@ -237,7 +292,7 @@ import Observation
             if stage.id == lastBuilding?.id {
                 deferredInterior = manifest.stages.first { $0.id == "interior" }
                 buildingReady = true
-                if let pendingFloor { selectFloor(pendingFloor) }
+                if let pendingFloor { requestFloor(pendingFloor) }
             }
             try afterStage?(stage, model)
         }

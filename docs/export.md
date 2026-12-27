@@ -71,6 +71,9 @@ arguments. Run the same native checks as above.
 - `ground`: optional local surface and display base together, not a required shape.
   Keep approach and crossing roads with the surface. Leave neighborhood, distant
   context and planting out of this stage. See below.
+- `locations`: optional [saved camera locations](#saved-camera-locations). The exporter
+  copies these directly into the manifest. Unlike the opening camera recipe, use
+  document coordinates, not Blender XYZ.
 
 ### Replacing only the site
 
@@ -350,6 +353,43 @@ The first cut requests the optional `interior` stage after the opening building 
 
 For an offscreen review use `--render-views "$MODEL" "$work/check.png"` with the Mac review executable. Compare iso and restored PNGs and inspect the elevations, perspective, each iso cut and overhead drawing. Check transitions on hardware.
 
+
+### Saved camera locations
+
+`locations` is an optional top-level array in `manifest.json`, alongside `opening`,
+`floors` and `stages`. Array order determines menu order. The first location is the
+initial choice when entering Saved Cameras, not the document’s opening view.
+Omit the array or use `[]` to hide the camera option.
+
+Each object describes an upright perspective camera:
+
+- `id` (required string): stable, nonblank and unique within `locations`.
+- `label` (required string): nonblank menu title. Use the ID, not the label, for lookup.
+- `eye` (required array of three numbers): camera position in document metres, [x, y, z], Y up.
+- `target` (required array of three numbers): look-at point and orbit pivot in the same coordinates.
+  The eye-to-target distance must exceed 0.05 m, and the horizontal (XZ) separation
+  must exceed 0.1% of that distance so the upright direction is defined.
+- `floor` (optional string): an existing `floors[].id`. Omit for the whole model.
+  A cut floor loads the interior skin if available.
+- `verticalFOV` (optional number): vertical field of view in degrees, 1–170 inclusive,
+  default 60. Changing the viewport aspect ratio preserves the eye and vertical angle.
+
+Manifest excerpt with an exterior and an indoor view:
+
+```json
+{
+  "floors": [
+    {"id": "roof", "label": "Roof"},
+    {"id": "entry", "label": "G", "cutY": 0.5}
+  ],
+  "locations": [
+    {"id": "approach", "label": "Approach", "eye": [4, 2, 6], "target": [0, 0, 0]},
+    {"id": "inside", "label": "Inside", "floor": "entry", "eye": [1.5, 0.2, 0], "target": [3, 0, 0], "verticalFOV": 74}
+  ]
+}
+```
+
+The viewer never writes camera changes back to the package.
 
 ## Evidence and remaining checks
 

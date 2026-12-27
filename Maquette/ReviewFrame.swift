@@ -138,6 +138,29 @@ enum ReviewFrame {
             scene.setSunlight(Sunlight(mode: .summer))
         }
         var initial = try await settled(after: 0)
+        if !session.locations.isEmpty, let floor = scene.selectedFloor {
+            let before = scene.framing.savedPose
+            session.enterLocations()
+            for (index, location) in session.locations.enumerated() {
+                if index > 0 { session.selectLocation(location) }
+                for _ in 0..<500 where session.floorRequest != nil {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                initial = try await settled(after: initial)
+                let view = scene.framing.viewMatrix(in: window.frame.size)
+                guard session.location?.id == location.id,
+                      scene.selectedFloor?.id == (location.floor ?? scene.floors.first?.id),
+                      simd_distance(view.columns.3, SIMD4(location.eye, 1)) < 0.001,
+                      scene.framing.verticalFOV == (location.verticalFOV ?? 60)
+                else { throw PackageIssue("Saved camera did not match the package.") }
+            }
+            session.selectFloor(floor)
+            initial = try await settled(after: initial)
+            guard session.location == nil, scene.framing.savedPose == before else {
+                throw PackageIssue("Leaving saved cameras lost the original framing.")
+            }
+            print("Checked saved locations and return", session.locations.count)
+        }
         if case let .color(light) = scene.graph.environment.background {
             window.appearance = NSAppearance(named: .darkAqua)
             initial = try await settled(after: initial)

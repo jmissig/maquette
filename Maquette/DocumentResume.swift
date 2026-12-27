@@ -6,6 +6,8 @@ nonisolated struct ViewerState: Codable, Equatable {
     let lighting: String
     let time: Double
     let controlsHidden: Bool
+    var locationID: String?
+    var previousCamera: OrbitCamera.Pose?
 }
 
 /// The document is read-only. Store just a Files bookmark and a lightweight view.

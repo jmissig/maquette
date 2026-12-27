@@ -44,6 +44,8 @@ nonisolated struct OrbitCamera {
     private let pitchAxis: SIMD3<Float>
     private let isoOpening: simd_float4x4
     private var isoDepth: Float
+    private var locationDepth: Float?
+    private(set) var verticalFOV: Float = 60
     private var yaw: Float = 0
     private var tilt: Float = 0
     private var offset = SIMD3<Float>.zero
@@ -95,6 +97,24 @@ nonisolated struct OrbitCamera {
         distance = depth
     }
 
+    /// Package coordinates are in world metres. Keep the eye fixed across viewport changes.
+    mutating func visit(eye: SIMD3<Float>, target point: SIMD3<Float>, verticalFOV: Float) {
+        let back = eye - point
+        let base = isoOpening.columns.2
+        mode = .perspective
+        yaw = atan2(back.x, back.z) - atan2(base.x, base.z)
+        tilt = atan2(back.y, hypot(back.x, back.z)) - .pi / 6
+        zoom = 1
+        locationDepth = simd_length(back)
+        self.verticalFOV = verticalFOV
+        offset += point - target
+    }
+
+    private var pitchRange: ClosedRange<Float> {
+        let lower: Float = locationDepth == nil ? -5 * .pi / 36 : -2 * .pi / 3 + 0.001
+        return lower...(.pi / 3 - 0.001)
+    }
+
     // Save camera intent, not renderer matrices or live device attitude.
     nonisolated struct Pose: Codable, Equatable {
         let mode: CameraMode
@@ -114,7 +134,7 @@ nonisolated struct OrbitCamera {
               pose.zoom > 0, simd_length_squared(pose.target).isFinite else { return }
         mode = pose.mode == .gyro ? .perspective : pose.mode
         yaw = pose.yaw.remainder(dividingBy: 2 * .pi)
-        tilt = mode.hasDepth ? min(.pi / 3 - 0.001, max(-5 * .pi / 36, pose.tilt)) : 0
+        tilt = mode.hasDepth ? min(pitchRange.upperBound, max(pitchRange.lowerBound, pose.tilt)) : 0
         zoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, pose.zoom))
         // The first preview only knows the terrain pivot. Start refinement
         // from the saved depths so later stages don't apply the shift twice.
@@ -156,7 +176,11 @@ nonisolated struct OrbitCamera {
         return opening.columns.3.xyz + offset - opening.columns.2.xyz * distance
     }
 
-    // Match the orthographic span at the pivot plane with a 60° vertical field of view.
+    private func eyeDistance(in size: CGSize) -> Float {
+        if let locationDepth { return locationDepth / zoom }
+        return halfHeight(in: size) * sqrt(3)
+    }
+
     func viewMatrix(in size: CGSize, look: simd_quatf = .init(real: 1, imag: .zero)) -> simd_float4x4 {
         var pose = matrix
         guard mode.hasDepth else {
@@ -167,12 +191,15 @@ nonisolated struct OrbitCamera {
             }
             return pose
         }
-        pose.columns.3 = SIMD4(target + pose.columns.2.xyz * (halfHeight(in: size) * sqrt(3)), 1)
+        pose.columns.3 = SIMD4(target + pose.columns.2.xyz * eyeDistance(in: size), 1)
         return mode == .gyro ? pose * simd_float4x4(look) : pose
     }
 
     func halfHeight(in size: CGSize) -> Float {
-        max(height, width * Float(size.height / size.width)) / (2 * zoom)
+        if mode.hasDepth, let locationDepth {
+            return locationDepth * tan(verticalFOV * .pi / 360) / zoom
+        }
+        return max(height, width * Float(size.height / size.width)) / (2 * zoom)
     }
 
     mutating func turnModel(clockwise radians: Float) {
@@ -186,7 +213,7 @@ nonisolated struct OrbitCamera {
         yaw = (yaw + heading).remainder(dividingBy: 2 * .pi)
         if mode.hasDepth {
             // World-up orbit. Stop just short of the pole, where yaw feels like roll.
-            tilt = min(.pi / 3 - 0.001, max(-5 * .pi / 36, tilt + pitch))
+            tilt = min(pitchRange.upperBound, max(pitchRange.lowerBound, tilt + pitch))
         } else {
             // Preserve the authored reference camera for export comparisons.
             tilt = min(.pi / 2 - elevation, max(min(0, .pi / 36 - elevation), tilt + pitch))
@@ -228,7 +255,7 @@ nonisolated struct OrbitCamera {
                 // Intersect the perspective ray with the horizontal plane at the
                 // target. Near/above the horizon, bound the reach instead of
                 // sending the pivot to infinity or behind the eye.
-                let slope = y * basis.columns.1.y / (camera.halfHeight(in: size) * sqrt(3))
+                let slope = y * basis.columns.1.y / camera.eyeDistance(in: size)
                 let down = max(0.25, basis.columns.2.y - slope)
                 let forward = simd_cross(SIMD3<Float>(0, 1, 0), right)
                 return right * (x * (1 + slope / down)) + forward * (y / down)

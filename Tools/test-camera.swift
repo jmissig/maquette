@@ -20,6 +20,16 @@ struct CameraChecks {
         let wide = CGSize(width: 800, height: 400)
         let tall = CGSize(width: 400, height: 800)
         precondition(initial.isAtOpening)
+        var station = initial
+        let eye = SIMD3<Float>(1.5, 0.2, -1)
+        let aim = SIMD3<Float>(3, 0, 0)
+        station.visit(eye: eye, target: aim, verticalFOV: 74)
+        for size in [wide, tall] {
+            let transform = station.viewMatrix(in: size)
+            precondition(simd_distance(transform.columns.3, SIMD4(eye, 1)) < 0.0001)
+            precondition(simd_distance(transform.columns.2, SIMD4(simd_normalize(eye - aim), 0)) < 0.0001)
+            precondition(abs(station.halfHeight(in: size) - simd_distance(eye, aim) * tan(37 * Float.pi / 180)) < 0.0001)
+        }
         let iso = initial.matrix
         let back = iso.columns.2
         precondition(abs(back.y - 0.5) < 0.00001 && abs(abs(back.x) - abs(back.z)) < 0.00001)

@@ -148,6 +148,9 @@ def main(destination, camera=None, collections=None, ground=None, floors=None, f
             manifest['solar'] = plan['solar']
         if 'floors' in plan:
             manifest['floors'] = plan['floors']
+        if 'locations' in plan:
+            checks['check_locations'](plan['locations'], {f['id'] for f in plan.get('floors', [])})
+            manifest['locations'] = plan['locations']
     stages = {'ground': [], 'exterior': [], 'shared': [], 'interior': []}
     seen = set()
     paint = []

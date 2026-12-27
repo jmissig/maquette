@@ -1,14 +1,17 @@
+import GeometryLite3D
 import SceneSprockets
 import SwiftUI
 import simd
 
 extension OrbitCamera {
     func projection(in size: CGSize) -> SceneSprockets.Camera {
-        if hasSurround && !mode.flat {
-            return mode.hasDepth ? .perspective(zClip: 0.05...5_000)
-                : .orthographic(halfHeight: halfHeight(in: size), zClip: 0.01...5_000)
+        if mode.hasDepth {
+            return .perspective(fieldOfView: .degrees(verticalFOV), zClip: hasSurround ? 0.05...5_000 : 0.01...1_000)
         }
-        return mode.hasDepth ? .perspective() : .orthographic(halfHeight: halfHeight(in: size))
+        if hasSurround && !mode.flat {
+            return .orthographic(halfHeight: halfHeight(in: size), zClip: 0.01...5_000)
+        }
+        return .orthographic(halfHeight: halfHeight(in: size))
     }
 }
 
@@ -50,7 +53,12 @@ struct ElevationPicker: View {
 
 struct FloorSelector: View {
     let floors: [Building.Floor]
-    @Binding var selected: Building.Floor
+    enum Choice: Hashable {
+        case floor(Building.Floor)
+        case locations
+    }
+    @Binding var selected: Choice
+    let hasLocations: Bool
     let usesMenu: Bool
 
     var body: some View {
@@ -63,7 +71,12 @@ struct FloorSelector: View {
 
     private var picker: some View {
         Picker("Floor", selection: $selected) {
-            ForEach(floors) { Text($0.label).tag($0) }
+            ForEach(floors) { Text($0.label).tag(Choice.floor($0)) }
+            if hasLocations {
+                Label("Saved Cameras", systemImage: "camera")
+                    .labelStyle(.iconOnly)
+                    .tag(Choice.locations)
+            }
         }
     }
 }

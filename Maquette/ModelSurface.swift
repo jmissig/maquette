@@ -21,7 +21,7 @@ struct ModelSurface: View {
         let revision: UInt64
         let size: CGSize
         let camera: simd_float4x4
-        let zoom: Float
+        let zoom, verticalFOV: Float
         let mode: CameraMode
         let phase: ScenePhase
     }
@@ -31,7 +31,7 @@ struct ModelSurface: View {
             if proxy.size.width > 0, proxy.size.height > 0 {
                 let inputs = Inputs(revision: scene.revision, size: proxy.size,
                                     camera: scene.framing.viewMatrix(in: proxy.size, look: gyro.rotation),
-                                    zoom: scene.framing.zoom, mode: scene.framing.mode, phase: phase)
+                                    zoom: scene.framing.zoom, verticalFOV: scene.framing.verticalFOV, mode: scene.framing.mode, phase: phase)
                 let lighting = scene.lightingFrame
                 SceneView(scene.graph, pointOfView: scene.camera, renderers: lighting.renderers)
                     .sceneCamera(matrix: .constant(inputs.camera),
@@ -106,7 +106,7 @@ struct ModelSurface: View {
                             #if os(iOS)
                             .menuActionDismissBehavior(.disabled)
                             #endif
-                            Button("Reset Framing", systemImage: "viewfinder") { scene.framing = scene.initialCamera }
+                            Button("Reset Framing", systemImage: "viewfinder") { session.resetFraming() }
                                 .disabled(scene.framing.isAtOpening)
                                 .keyboardShortcut("0")
                         }
@@ -128,14 +128,17 @@ struct ModelSurface: View {
         .toolbar {
             ToolbarItem(placement: .bottomBar) { floorSelector }
                 .sharedBackgroundVisibility(floorUsesMenu ? .automatic : .hidden)
+            if let location = session.location {
+                ToolbarItem(placement: .bottomBar) { locationMenu(location) }
+            }
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
-                ViewerModes(mode: $scene.framing.mode, gyroAvailable: gyro.available)
+                ViewerModes(mode: cameraMode, gyroAvailable: gyro.available)
             }
             .sharedBackgroundVisibility(.hidden)
             if scene.framing.mode.flat {
                 ToolbarItem(placement: .bottomBar) {
-                    ElevationPicker(mode: $scene.framing.mode)
+                    ElevationPicker(mode: cameraMode)
                 }
             }
         }
@@ -143,8 +146,9 @@ struct ModelSurface: View {
         .toolbar {
             ToolbarItemGroup {
                 floorSelector
-                ViewerModes(mode: $scene.framing.mode, gyroAvailable: gyro.available)
-                ElevationPicker(mode: $scene.framing.mode)
+                if let location = session.location { locationMenu(location) }
+                ViewerModes(mode: cameraMode, gyroAvailable: gyro.available)
+                ElevationPicker(mode: cameraMode)
             }
         }
         #endif
@@ -153,12 +157,48 @@ struct ModelSurface: View {
         }
     }
 
+    private var cameraMode: Binding<CameraMode> {
+        Binding(get: { scene.framing.mode }, set: { session.changeMode($0) })
+    }
+
+    private func locationMenu(_ current: Building.Location) -> some View {
+        Menu {
+            ForEach(session.locations) { location in
+                Button {
+                    session.selectLocation(location)
+                } label: {
+                    if location.id == current.id {
+                        Label(location.label, systemImage: "checkmark")
+                    } else {
+                        Text(location.label)
+                    }
+                }
+            }
+        } label: {
+            #if os(iOS)
+            if sizeClass == .compact {
+                Image(systemName: "chevron.down.circle").accessibilityLabel(Text(current.label))
+            } else {
+                Text(current.label).lineLimit(1).truncationMode(.tail)
+            }
+            #else
+            Text(current.label).lineLimit(1).truncationMode(.tail)
+            #endif
+        }
+        .accessibilityHint("Choose a saved camera location.")
+    }
+
     @ViewBuilder private var floorSelector: some View {
-        if let current = scene.selectedFloor, scene.floors.count > 1 {
+        if let current = scene.selectedFloor, scene.floors.count > 1 || !session.locations.isEmpty {
             FloorSelector(floors: scene.floors, selected: Binding(
-                get: { session.displayedFloor ?? current },
-                set: { session.selectFloor($0) }
-            ), usesMenu: floorUsesMenu)
+                get: { session.location == nil ? .floor(session.displayedFloor ?? current) : .locations },
+                set: { choice in
+                    switch choice {
+                    case .floor(let floor): session.selectFloor(floor)
+                    case .locations: session.enterLocations()
+                    }
+                }
+            ), hasLocations: !session.locations.isEmpty, usesMenu: floorUsesMenu)
         }
     }
 
@@ -166,7 +206,7 @@ struct ModelSurface: View {
         #if os(iOS)
         if sizeClass == .compact { return true }
         #endif
-        return scene.floors.count > 5
+        return scene.floors.count + (session.locations.isEmpty ? 0 : 1) > 5
     }
 
     private var zoomOut: some View {

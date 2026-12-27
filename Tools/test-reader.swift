@@ -12,12 +12,13 @@ struct ReaderChecks {
             "id": "shared", "file": "shared.glb", "meshNodes": 1, "sha256": String(repeating: "0", count: 64)
         ]
         func read(version: Int = 1, pose: [[Int]] = camera, stages: [[String: Any]] = [stage],
-                  floors: [[String: Any]]? = nil) throws -> Building {
+                  floors: [[String: Any]]? = nil, locations: [[String: Any]]? = nil) throws -> Building {
             var manifest: [String: Any] = [
                 "version": version, "opening": ["width": 4, "height": 3, "cameraToWorld": pose] as [String: Any],
                 "stages": stages
             ]
             manifest["floors"] = floors
+            manifest["locations"] = locations
             try JSONSerialization.data(withJSONObject: manifest).write(to: root.appendingPathComponent("manifest.json"))
             return try Building.read(from: root)
         }
@@ -71,6 +72,16 @@ struct ReaderChecks {
         precondition(model.floors == nil)
         let top = ["id": "roof", "label": "Roof"]
         let views: [[String: Any]] = [top, ["id": "entry", "label": "Entry", "cutY": 1.4]]
+        let roomView: [String: Any] = ["id": "door", "label": "Door", "floor": "entry",
+                                      "eye": [2, 1, 3], "target": [0, 1, 0]]
+        let located = try read(floors: views, locations: [roomView])
+        precondition(located.locations?.first?.eye == [2, 1, 3])
+        reject("missing camera floor", try read(locations: [roomView]))
+        reject("duplicate camera", try read(floors: views, locations: [roomView, roomView]))
+        for bad in [["target": [2, 1, 3]], ["target": [2, 0, 3]], ["eye": [0]], ["verticalFOV": 180],
+                    ["label": " "]] as [[String: Any]] {
+            reject("invalid camera", try read(floors: views, locations: [roomView.merging(bad) { _, new in new }]))
+        }
         var trees = context("plants")
         trees["visibleOn"] = ["entry"]
         trees["objects"] = [["node": 0, "visibleOn": ["entry"]] as [String: Any]]

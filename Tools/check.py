@@ -71,6 +71,26 @@ def check_floors(floors):
                     'expected finite cutY in metres')
 
 
+def check_locations(locations, floors):
+    require(isinstance(locations, list), 'expected an ordered camera list')
+    ids = set()
+    for item in locations:
+        require(isinstance(item, dict) and all(isinstance(item.get(k), str) and item[k].strip()
+                for k in ('id', 'label')), 'expected camera id and label')
+        require(item['id'] not in ids, 'duplicate camera id')
+        ids.add(item['id'])
+        require('floor' not in item or item['floor'] in floors, 'unknown camera floor')
+        fov = item.get('verticalFOV', 60)
+        require(type(fov) in (int, float) and 1 <= fov <= 170, 'invalid vertical field of view')
+        for key in ('eye', 'target'):
+            v = item.get(key)
+            require(isinstance(v, list) and len(v) == 3 and all(type(x) in (int, float)
+                    and abs(x) <= 3.4028234e38 for x in v), 'expected camera XYZ')
+        x, y, z = (a-b for a, b in zip(item['eye'], item['target']))
+        length = math.hypot(x, y, z)
+        require(0.05 < length and math.hypot(x, z) > 0.001 * length, 'invalid camera direction')
+
+
 def check_static(doc, objects=()):
     if objects:
         nodes = doc.get('nodes', [])
@@ -159,6 +179,7 @@ def check(folder):
         check_skybox(data, folder / 'skybox.png')
     check_floors(data.get('floors', []))
     floors = {f['id'] for f in data.get('floors', [])}
+    check_locations(data.get('locations', []), floors)
     ids = set()
     objects = set()
     for stage in data['stages']:

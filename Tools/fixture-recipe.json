@@ -7,5 +7,9 @@
     "finishes": {"colors": {"Meadow": [0.46, 0.415, 0.255]}}
   },
   "frontYaw": 30,
+  "locations": [
+    {"id": "approach", "label": "Approach", "eye": [4, 2, 6], "target": [0, 0, 0]},
+    {"id": "inside", "label": "Inside", "floor": "entry", "eye": [1.5, 0.2, 0], "target": [3, 0, 0], "verticalFOV": 74}
+  ],
   "floors": [{"id": "roof", "label": "Roof"}, {"id": "entry", "label": "G", "cutY": 0.5}]
 }

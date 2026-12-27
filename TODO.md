@@ -36,7 +36,7 @@ Work in order within each dependency chain. Each **Review** calls for human revi
 ## 4. Named places and perspective
 
 - [ ] Export a per-document opening ID, primary and archived locations, including older exterior and room stations. Preserve position, target, up/roll, projection, orthographic span, reference aspect, lens shift, vertical field of view and floor when applicable. Reconcile all entries; never join on labels alone.
-- [ ] Build the location picker, current-place label and quick return outside. Switch projection preserving live heading, pivot, apparent scale and framing. Support wide/tight framing, lens adjustment and reset. Ease between exterior views around the model, cancel at the live pose on input, and jump for initial placement, rooms, motion look and Reduce Motion.
+- [ ] Review the camera segment, location menu and return to floors on iPad and iPhone. Switch projection preserving live heading, pivot, apparent scale and framing. Support wide/tight framing, lens adjustment and reset. Ease between exterior views around the model, cancel at the live pose on input, and jump for initial placement, rooms, motion look and Reduce Motion.
 - [ ] Implement exterior perspective drag/look, scroll pan and terrain clearance. Sample full ground even when hidden; distinguish a camera height limit from a visibility change. Test sloped approaches, rolled views, shifted lenses and portrait/landscape changes.
 - [ ] **Review:** compare the same named views to the reference. Decide the iPad control arrangement and the smallest useful iPhone control set. Preserve one-tap recovery when lost.
 

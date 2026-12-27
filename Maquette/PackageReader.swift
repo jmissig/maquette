@@ -102,6 +102,14 @@ nonisolated struct Building: Decodable {
         let cutY: Float?
     }
 
+    nonisolated struct Location: Decodable, Identifiable {
+        let id, label: String
+        let eye, target: SIMD3<Float>
+        let floor: String?
+        let verticalFOV: Float?
+    }
+
+    let locations: [Location]?
     let cutaway: Cutaway?
     let floors: [Floor]?
     let version: Int
@@ -144,6 +152,18 @@ nonisolated struct Building: Decodable {
         var seen = Set<String>()
         var objectIDs = Set<String>()
         let floorIDs = Set((building.floors ?? []).map(\.id))
+        var locationIDs = Set<String>()
+        for location in building.locations ?? [] {
+            let ray = location.eye - location.target
+            guard !location.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !location.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  locationIDs.insert(location.id).inserted,
+                  location.floor.map(floorIDs.contains) ?? true,
+                  (1...170).contains(location.verticalFOV ?? 60),
+                  simd_length(ray).isFinite, simd_length(ray) > 0.05,
+                  simd_length(SIMD2(ray.x, ray.z)) > 0.001 * simd_length(ray)
+            else { throw PackageIssue("Invalid saved camera location.") }
+        }
         for stage in building.stages {
             if let membership = stage.visibleOn {
                 guard !stage.isBuilding, !membership.isEmpty, Set(membership).count == membership.count,
