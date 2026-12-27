@@ -253,19 +253,25 @@ import simd
     }
 
     let choices: [Building.Choice]
-    private(set) var alternatives = Set<String>()
+    private(set) var selectedOptions: [String: String] = [:] // Non-default selections only.
     var choiceError: String?
 
     func selectChoice(_ id: String, option: String) throws {
         guard let choice = choices.first(where: { $0.id == id }),
-              choice.options.contains(where: { $0.id == option }) else { throw PackageIssue("Unknown model choice.") }
-        let active = option != choice.default
-        guard active != alternatives.contains(id) else { return }
+              let selected = choice.options.first(where: { $0.id == option }),
+              let previous = choice.options.first(where: { $0.id == (selectedOptions[id] ?? choice.default) })
+        else { throw PackageIssue("Unknown model choice.") }
+        guard previous.id != selected.id else { return }
+
+        // Clear only this choice's old writes. Omitted parts revert to the
+        // authored pose without disturbing another choice's visibility.
         var next = edits
-        for (part, transform) in choice.transforms { next.transforms[part] = active ? transform : nil }
-        if active { next.hiddenParts.formUnion(choice.hidden) } else { next.hiddenParts.subtract(choice.hidden) }
+        for part in previous.transforms.keys { next.transforms[part] = nil }
+        next.hiddenParts.subtract(previous.hidden)
+        for (part, transform) in selected.transforms { next.transforms[part] = transform }
+        next.hiddenParts.formUnion(selected.hidden)
         try update(next, floor: selectedFloor, season: sunlight.mode.season)
-        if active { alternatives.insert(id) } else { alternatives.remove(id) }
+        selectedOptions[id] = option == choice.default ? nil : option
     }
 
     // Use the actual displayed camera, including Gyro. A closer unassigned
@@ -281,9 +287,9 @@ import simd
         guard let hit = graph.hitTest(segmentFrom: world(0), to: world(1)).first,
               let part = placement(for: hit.node.id)?.object?.id,
               let choice = choices.first(where: { $0.hits.contains(part) }),
-              let option = choice.options.first(where: { ($0.id == choice.default) == alternatives.contains(choice.id) })
+              let option = choice.nextOption(after: selectedOptions[choice.id] ?? choice.default)
         else { return false }
-        do { try selectChoice(choice.id, option: option.id) }
+        do { try selectChoice(choice.id, option: option) }
         catch { choiceError = error.localizedDescription }
         return true
     }

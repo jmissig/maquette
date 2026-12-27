@@ -38,9 +38,32 @@ struct ReaderChecks {
              "options": [baseline, ["id": "b", "label": "B", "effects": effects]]]
         }
         let valid = try read(stages: [tagged], choices: [choice([move])])
-        let matrix = valid.choices![0].transforms["pad"]!
+        let toggle = valid.choices![0]
+        precondition(toggle.nextOption(after: "a") == "b" && toggle.nextOption(after: "b") == "a")
+        let matrix = toggle.options[1].transforms["pad"]!
         let q = matrix * SIMD4<Float>(2, 0, 0, 1)
         precondition(abs(q.x - 1) < 0.0001 && abs(q.z - 1) < 0.0001)
+        let side: [String: Any] = ["id": "b", "label": "B", "effects": [move]]
+        let center: [String: Any] = ["id": "c", "label": "C", "effects": [
+            ["objects": ["pad"], "translation": [3, 0, 0]] as [String: Any]
+        ]]
+        var layout = choice([move])
+        layout["options"] = [side, baseline, center]
+        let cycle = try read(stages: [tagged], choices: [layout]).choices![0]
+        precondition(cycle.nextOption(after: cycle.default) == "c")
+        precondition(cycle.nextOption(after: "c") == "b" && cycle.nextOption(after: "b") == "a")
+        precondition(cycle.options[0].transforms["pad"] == matrix && cycle.options[1].transforms.isEmpty)
+        precondition(cycle.options[2].transforms["pad"]?.columns.3 == SIMD4<Float>(3, 0, 0, 1))
+        var competing = choice([move])
+        competing["id"] = "competing"
+        competing["triggers"] = [["object": "switch"]]
+        var multiple = tagged
+        multiple["objects"] = [part, ["node": 1, "id": "switch"]]
+        reject("competing choices", try read(stages: [multiple], choices: [layout, competing]))
+        for invalid in [[baseline], [baseline, side, side], [side, center]] {
+            layout["options"] = invalid
+            reject("invalid option list", try read(stages: [tagged], choices: [layout]))
+        }
         reject("overlapping choices", try read(stages: [tagged], choices: [choice([move, move])]))
         reject("unknown target", try read(stages: [tagged], choices: [choice([["objects": ["other"], "hidden": true]])]))
         reject("hidden trigger", try read(stages: [tagged], choices: [choice([["objects": ["pad"], "hidden": true]])]))

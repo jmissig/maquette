@@ -1,4 +1,4 @@
-"""A room for comparing two arrangements and an independent accessory."""
+"""A room for comparing three arrangements and an independent accessory."""
 import bpy
 
 bpy.data.objects.remove(bpy.data.objects['Cube'], do_unlink=True)

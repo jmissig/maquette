@@ -12,6 +12,9 @@
         {"id": "side", "label": "Side wall", "effects": [
           {"assemblies": ["bed", "linen", "table"], "pivot": [-1.55, 0, -1],
            "yawDegrees": -90, "translation": [3.35, 0, 1]}
+        ]},
+        {"id": "center", "label": "Centered", "effects": [
+          {"assemblies": ["bed", "linen"], "translation": [2.1, 0, 0]}
         ]}
       ]
     },

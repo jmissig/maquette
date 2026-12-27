@@ -31,6 +31,28 @@ class ExportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_choices(data)
 
+    def test_choice_cycle(self):
+        default = dict(id='plain', label='Plain', effects=[])
+        a = dict(id='a', label='A', effects=[dict(objects=['item'], hidden=True)])
+        b = dict(id='b', label='B', effects=[dict(assemblies=['group'], hidden=True)])
+        c = dict(id='c', label='C', effects=[dict(objects=['item'], translation=[1, 0, 0])])
+        layout = dict(id='layout', label='Layout', default='plain', triggers=[dict(object='tap')])
+        data = dict(stages=[dict(id='shared', objects=[dict(id='item', assembly='group'),
+                                                      dict(id='tap'), dict(id='other')])], choices=[layout])
+        for options in ([default, a], [a, default, b], [a, default, b, c]):
+            layout['options'] = options
+            check_choices(data)
+        for options in ([default], [default, a, a], [a, b], [default, a, dict(b, effects=[])]):
+            layout['options'] = options
+            with self.assertRaises(ValueError):
+                check_choices(data)
+        layout['options'] = [default, a, b, c]
+        for effect in (a, c):
+            data['choices'] = [layout, dict(layout, id='other', triggers=[dict(object='other')],
+                                            options=[default, effect])]
+            with self.assertRaises(ValueError):
+                check_choices(data)
+
     def test_location_navigation(self):
         view = dict(id='porch', label='Porch', eye=[1, 1, 1], target=[0, 1, 0])
         check_locations([view], set())

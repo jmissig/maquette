@@ -118,13 +118,20 @@ enum ReviewFrame {
         precondition(hit(1.48, 0) == "quilt" && hit(2.53, -1.43) == "base")
         scene.selectFloor(roof)
         precondition(tap([1.48, 0.73, 0]))
-        precondition(hit(-2.98, -1.73) == "base" && scene.alternatives == ["lamp.shade"])
+        // Center moves only the bed. The table returns to its authored
+        // position while the independent lamp choice remains active.
+        precondition(hit(0.55, -0.68) == "quilt" && hit(1.9, 0) != "quilt")
+        precondition(hit(-2.98, -1.73) == "base" && scene.selectedOptions[layout] == "center")
+        try render(scene, to: output.appendingPathExtension("center.png"))
+        precondition(tap([0.55, 0.73, -0.68]))
+        precondition(hit(-2.98, -1.73) == "base" && scene.selectedOptions == ["lamp.shade": "off"])
         try scene.selectChoice("lamp.shade", option: "on")
         for mode in [CameraMode.elevation(.overhead), .perspective] {
             scene.framing.mode = mode
             let before = scene.framing.savedPose
             precondition(tap([-1.55, 0.73, -0.68]) && tap([1.48, 0.73, 0]))
-            precondition(scene.alternatives.isEmpty && scene.framing.savedPose == before)
+            precondition(tap([0.55, 0.73, -0.68]))
+            precondition(scene.selectedOptions.isEmpty && scene.framing.savedPose == before)
         }
         scene.framing.mode = .iso
         precondition(scene.framing.savedPose == start && hit(-2.98, -1.73) == "shade")
@@ -199,11 +206,14 @@ enum ReviewFrame {
                 return nil
             }
             let before = scene.framing.savedPose
-            for (index, x) in [Float(-1.55), 1.48].enumerated() {
+            let clicks: [(SIMD3<Float>, String?)] = [
+                ([-1.55, 0.73, -0.68], "side"), ([1.48, 0.73, 0], "center"), ([0.55, 0.73, -0.68], nil)
+            ]
+            for (position, expected) in clicks {
                 guard let content = window.contentView, let input = surface(in: content) else {
                     throw PackageIssue("Missing camera input surface.")
                 }
-                let point = project([x, 0.73, index == 0 ? -0.68 : 0], scene: scene, size: input.bounds.size)
+                let point = project(position, scene: scene, size: input.bounds.size)
                 let location = input.convert(point, to: nil)
                 for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                     guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
@@ -213,11 +223,11 @@ enum ReviewFrame {
                     }
                     window.sendEvent(event)
                 }
-                guard scene.alternatives.contains("bedroom.layout") == (index == 0),
+                guard scene.selectedOptions["bedroom.layout"] == expected,
                       scene.framing.savedPose == before else { throw PackageIssue("Bed click failed.") }
                 initial = try await settled(after: initial)
             }
-            print("Live bed click and return passed.")
+            print("Live bed clicks: window → side → center → window passed.")
         }
         if !session.locations.isEmpty, let floor = scene.selectedFloor {
             let before = scene.framing.savedPose

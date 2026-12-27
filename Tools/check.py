@@ -205,10 +205,12 @@ def check_choices(data):
             require(triggers.isdisjoint(targets), 'ambiguous trigger')
             triggers.update(targets)
         options = choice.get('options')
-        require(isinstance(options, list) and len(options) == 2 and all(map(named, options))
-                and options[0]['id'] != options[1]['id']
-                and any(o['id'] == choice.get('default') for o in options), 'expected two named options and default')
+        require(isinstance(options, list) and len(options) >= 2 and all(map(named, options))
+                and len({o['id'] for o in options}) == len(options)
+                and any(o['id'] == choice.get('default') for o in options), 'expected at least two named options and default')
+        choice_moves, choice_hides = set(), set()
         for option in options:
+            option_moves, option_hides = set(), set()
             effects = option.get('effects')
             require(isinstance(effects, list) and (not effects) == (option['id'] == choice['default']),
                     'only the default must have empty effects')
@@ -230,10 +232,16 @@ def check_choices(data):
                 for names, kind in ((objects, 'object'), (groups, 'assembly')):
                     for name in names:
                         targets = resolve(kind, name)
-                        for owners, applies in ((hidden, hide), (moved, 'translation' in effect or 'yawDegrees' in effect)):
+                        for owners, applies in ((option_hides, hide), (option_moves, 'translation' in effect or 'yawDegrees' in effect)):
                             if applies:
                                 require(owners.isdisjoint(targets), 'conflicting choice effects')
                                 owners.update(targets)
+            choice_moves.update(option_moves)
+            choice_hides.update(option_hides)
+        require(moved.isdisjoint(choice_moves) and hidden.isdisjoint(choice_hides),
+                'conflicting effects across choices')
+        moved.update(choice_moves)
+        hidden.update(choice_hides)
     require(hidden.isdisjoint(triggers), 'cannot hide a trigger')
 
 

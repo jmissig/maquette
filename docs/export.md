@@ -75,7 +75,7 @@ arguments. Run the same native checks as above.
 - `ground`: optional local surface and display base together, not a required shape.
   Keep approach and crossing roads with the surface. Leave neighborhood, distant
   context and planting out of this stage. See [Optional ground](#optional-ground).
-- `choices`: optional [two-state model choices](#model-choices). Use the same object
+- `choices`: optional [model choices](#model-choices). Use the same object
   and assembly IDs as the exported building; locations and pivots are in document metres.
 - `locations`: optional [saved camera locations](#saved-camera-locations). The exporter
   copies these directly into the manifest. Unlike the opening camera recipe, use
@@ -301,9 +301,10 @@ and a fresh output. Run the profile-enabled Mac executable with
 ### Model choices
 
 An optional top-level `choices` array in the manifest or export recipe enables
-tap/click toggles. No choices means the original viewing behavior. See the
+cycling through options by tap or click. No choices means the original viewing behavior. See the
 [bedroom recipe](../Tools/fixture-bedroom.json) for two independent examples.
-The default is the authored geometry, so older viewers see a usable layout.
+The default is the authored geometry. Use Maquette 0.9.2 or later for three
+or more options; 0.9.1 accepts only two per choice.
 Do not export overlapping copies of alternative layouts. See the
 [choice fields and conflict rules](package.md#model-choices).
 
@@ -311,7 +312,8 @@ Do not export overlapping copies of alternative layouts. See the
 
 **Triggers are what you tap. Effects are what changes.** In this example,
 tapping the quilt, a pillow or the bed frame moves the bed and its nightstand
-together. Tap the bed in its new position to switch back. The camera stays put.
+together. Tap again to center the bed, then again to restore the original.
+The camera stays put. The order of the options is the order of the taps.
 
 1. Model the default arrangement once. On each Blender mesh object, set the
    string custom property `maquette_id` to a unique part ID. Set
@@ -338,6 +340,9 @@ together. Tap the bed in its new position to switch back. The camera stays put.
       {"id": "side", "label": "Side wall", "effects": [
         {"assemblies": ["bed", "linen", "table"], "pivot": [-1.55, 0, -1],
          "yawDegrees": -90, "translation": [3.35, 0, 1]}
+      ]},
+      {"id": "center", "label": "Centered", "effects": [
+        {"assemblies": ["bed", "linen"], "translation": [2.1, 0, 0]}
       ]}
     ]
   }]
@@ -361,6 +366,10 @@ so the translation is `[3.35, 0, 1]`. The −90° turn takes the headboard from
 the −Z side of the bed to the +X side. The nightstand swings around the
 **bed's** pivot, not its own center. If it should move differently, take
 `table` out of this effect and give it a separate effect in the same option.
+
+The third option moves the bed and linen 2.1 m along +X from their **original**
+positions, not from the side wall. Omitting `table` restores the nightstand
+to its authored position. Add further options the same way.
 
 #### Give a moved part its own toggle
 

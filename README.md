@@ -34,7 +34,7 @@ A [solar table and seasonal tags](docs/package.md#sun-and-seasons) make the comp
 
 In Iso and 2D, zoom in until the shorter side of the view spans 3 metres. Smaller opening frames stay available at their original scale.
 
-In a model with [layout choices](docs/package.md#model-choices), tap or click an assigned item such as the bed to switch arrangements. Tap it in its new position to switch back. The view stays put. Reopening the model starts with the original arrangement.
+In a model with [layout choices](docs/package.md#model-choices), tap or click an assigned item such as the bed to switch arrangements. Each tap advances to the next arrangement, wrapping from the last to the first. Two arrangements work like a toggle. The view stays put. Reopening the model starts with the original arrangement.
 
 To orbit a room, pan it to the middle of the screen in Iso and choose Perspective. The heading, center and scale at the pivot carry over. A one-finger drag orbits that point, not the point where the drag starts. Two-finger panning moves the pivot horizontally through the model, not up into the air. Pinching uses the same horizontal plane under your fingers, with limited reach near the horizon. Returning to Iso keeps the heading and center and restores the 30° angle.
 

@@ -127,15 +127,22 @@ nonisolated struct Building: Decodable {
         nonisolated struct Option: Decodable {
             let id, label: String
             let effects: [Effect]
+
+            private enum CodingKeys: CodingKey { case id, label, effects }
+            fileprivate(set) var transforms: [String: simd_float4x4] = [:]
+            fileprivate(set) var hidden = Set<String>()
         }
         let id, label, `default`: String
         let triggers: [Trigger]
-        let options: [Option]
+        private(set) var options: [Option]
 
         private enum CodingKeys: CodingKey { case id, label, `default`, triggers, options }
         private(set) var hits = Set<String>()
-        private(set) var transforms: [String: simd_float4x4] = [:]
-        private(set) var hidden = Set<String>()
+
+        func nextOption(after current: String) -> String? {
+            guard let index = options.firstIndex(where: { $0.id == current }) else { return nil }
+            return options[(index + 1) % options.count].id
+        }
 
         static func resolve(_ input: [Choice], stages: [Stage]) throws -> [Choice] {
             guard !input.isEmpty else { return [] }
@@ -166,12 +173,12 @@ nonisolated struct Building: Decodable {
             return try input.map { choice in
                 var result = choice
                 guard named(choice.id), named(choice.label), ids.insert(choice.id).inserted,
-                      !choice.triggers.isEmpty, choice.options.count == 2,
-                      Set(choice.options.map(\.id)).count == 2,
+                      !choice.triggers.isEmpty, choice.options.count >= 2,
+                      Set(choice.options.map(\.id)).count == choice.options.count,
                       choice.options.contains(where: { $0.id == choice.default }),
                       choice.options.allSatisfy({ named($0.id) && named($0.label)
                           && $0.effects.isEmpty == ($0.id == choice.default) })
-                else { throw PackageIssue("Expected a unique choice with a baseline and an alternative.") }
+                else { throw PackageIssue("Expected a unique choice with a baseline and at least one alternative.") }
                 for hit in choice.triggers {
                     guard (hit.object == nil) != (hit.assembly == nil) else { throw PackageIssue("Ambiguous trigger.") }
                     let keys = try targets(hit.object.map { [$0] } ?? [], hit.assembly.map { [$0] } ?? [])
@@ -179,27 +186,39 @@ nonisolated struct Building: Decodable {
                     triggers.formUnion(keys)
                     result.hits.formUnion(keys)
                 }
-                for effect in choice.options.flatMap(\.effects) {
-                    let keys = try targets(effect.objects ?? [], effect.assemblies ?? [])
-                    let yaw = effect.yawDegrees ?? 0
-                    let pivot = effect.pivot ?? .zero, delta = effect.translation ?? .zero
-                    let moves = effect.yawDegrees != nil || effect.translation != nil
-                    guard moves || effect.hidden == true, abs(yaw) <= 360,
-                          simd_reduce_max(abs(pivot)) <= 1e6, simd_reduce_max(abs(delta)) <= 1e6
-                    else { throw PackageIssue("Invalid choice effect.") }
-                    if moves {
-                        guard moved.isDisjoint(with: keys) else { throw PackageIssue("Conflicting placements.") }
-                        moved.formUnion(keys)
-                        var matrix = simd_float4x4(simd_quatf(angle: yaw * .pi / 180, axis: [0, 1, 0]))
-                        matrix.columns.3 = SIMD4(pivot + delta, 1) - matrix * SIMD4(pivot, 0)
-                        for key in keys { result.transforms[key] = matrix }
+                // Options are mutually exclusive. Only compare their combined
+                // ownership with other choices, which can be active concurrently.
+                var choiceMoves = Set<String>(), choiceHides = Set<String>()
+                result.options = try choice.options.map { source in
+                    var option = source
+                    for effect in source.effects {
+                        let keys = try targets(effect.objects ?? [], effect.assemblies ?? [])
+                        let yaw = effect.yawDegrees ?? 0
+                        let pivot = effect.pivot ?? .zero, delta = effect.translation ?? .zero
+                        let moves = effect.yawDegrees != nil || effect.translation != nil
+                        guard moves || effect.hidden == true, abs(yaw) <= 360,
+                              simd_reduce_max(abs(pivot)) <= 1e6, simd_reduce_max(abs(delta)) <= 1e6
+                        else { throw PackageIssue("Invalid choice effect.") }
+                        if moves {
+                            guard keys.allSatisfy({ option.transforms[$0] == nil }) else { throw PackageIssue("Conflicting placements.") }
+                            choiceMoves.formUnion(keys)
+                            var matrix = simd_float4x4(simd_quatf(angle: yaw * .pi / 180, axis: [0, 1, 0]))
+                            matrix.columns.3 = SIMD4(pivot + delta, 1) - matrix * SIMD4(pivot, 0)
+                            for key in keys { option.transforms[key] = matrix }
+                        }
+                        if effect.hidden == true {
+                            guard option.hidden.isDisjoint(with: keys) else { throw PackageIssue("Conflicting visibility.") }
+                            choiceHides.formUnion(keys)
+                            option.hidden.formUnion(keys)
+                        }
                     }
-                    if effect.hidden == true {
-                        guard hidden.isDisjoint(with: keys) else { throw PackageIssue("Conflicting visibility.") }
-                        hidden.formUnion(keys)
-                        result.hidden.formUnion(keys)
-                    }
+                    return option
                 }
+                guard moved.isDisjoint(with: choiceMoves), hidden.isDisjoint(with: choiceHides) else {
+                    throw PackageIssue("Conflicting effects across choices.")
+                }
+                moved.formUnion(choiceMoves)
+                hidden.formUnion(choiceHides)
                 guard hidden.isDisjoint(with: triggers) else { throw PackageIssue("A choice cannot hide a trigger.") }
                 return result
             }

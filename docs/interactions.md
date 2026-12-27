@@ -7,13 +7,13 @@ without opening another model, entering an edit mode or moving furniture by hand
 ## First milestone: tap the bed to switch layouts
 
 Tap the bed or quilt to switch from the window wall to the side wall. The bed,
-linen, table and lamp move together. Tap the bed in its new position to switch
-back. No menu, picker or edit mode. The
-camera stays put. A lamp switched on in one arrangement stays on in the other.
+linen, table and lamp move together. Tap again to center the bed and return
+the table to its starting spot. A third tap restores the original layout.
+The camera and lampshade choice stay put. No menu, picker or edit mode.
 
 Keep the model API independent of input: set a choice ID to an option ID.
-The tap handler toggles between two authored options using this same API.
-Defer discovery and controls for more than two options.
+The tap handler advances in authored order using this same API, wrapping
+after the last option. Two-option choices still toggle.
 
 ## One choice, many affected parts
 
@@ -28,7 +28,7 @@ Keep input bindings separate from the affected parts: moving a lamp with
 the bed need not change what tapping the lamp does.
 
 The [package contract](package.md#model-choices) and [bedroom example](../Tools/fixture-bedroom.json)
-define the first two-state implementation. Author transforms directly in the
+show the layout cycle and a separate two-state choice. Author transforms directly in the
 recipe today. A later Blender workflow could derive them from reference frames.
 
 Author the original arrangement once in Blender. Place named reference frames
@@ -60,7 +60,7 @@ Steps 1–3 have a synthetic fixture. Real bedroom review, transitions and light
    if preparation succeeds. Preserve framing, floor, time and unrelated choices.
    Apply current selections to later interior arrivals. Don't modify packages
    or persist experimental layouts across opens initially.
-2. **Prove reversibility.** Run A → B → B → A without UI. A repeated
+2. **Prove reversibility.** Run A → B → B → C → A without UI. A repeated
    selection should do no work. Compare the final transforms and render with
    the original. Check that a failed switch leaves the last complete layout
    intact. Repeat with an independent choice active and across floor changes.
@@ -68,7 +68,7 @@ Steps 1–3 have a synthetic fixture. Real bedroom review, transitions and light
    full scene hit test to resolve the nearest visible part to its assembly.
    Bind only the authored bed and linen triggers. Consume a successful tap
    instead of toggling the toolbar. Keep drag and pinch separate. Verify on
-   iPad that tapping the moved bed switches back without shifting the view.
+   iPad that tapping the moved bed cycles through all layouts without shifting the view.
 4. **Make comparison fast.** Measure first and repeated switches on a full
    model. Target visible response within 100 ms on iPad, with no document
    reload, texture decode or unrelated stage rebuild. Existing edits can

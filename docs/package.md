@@ -21,7 +21,7 @@ Optional fields:
 
 - [`floors`](#floors-and-elevations) — ordered array of whole-building and cut views.
 - [`locations`](#saved-camera-locations) — ordered array of perspective cameras.
-- [`choices`](#model-choices) — array of two-state placement and visibility changes.
+- [`choices`](#model-choices) — array of selectable placement and visibility changes.
 - [`cutaway`](#room-cutaways) — object describing rooms, walls and attachments for Iso.
 - [`solar`](#sun-and-seasons) — object containing two sampled solar days.
 - [`skybox`](#skyboxes) — object identifying and orienting the panorama.
@@ -190,8 +190,12 @@ Manifest excerpt with an exterior and an indoor view:
 
 ## Model choices
 
-`choices` is optional. Omit it or use `[]` for no switches. Each trigger toggles
-between the authored baseline and one alternative without moving the camera.
+`choices` is optional. Omit it or use `[]` for no switches. Start at the named
+default, wherever it appears in the array. Each tap or click advances one
+option in array order, wrapping from last to first without moving the camera.
+For example, with options A, B, C and default B, the sequence is B → C → A → B.
+Two options still toggle. Use Maquette 0.9.2 or newer for three or more;
+0.9.1 rejects such documents.
 See [authoring a bedroom layout](export.md#author-a-bedroom-layout).
 
 Each choice requires:
@@ -199,9 +203,9 @@ Each choice requires:
 - `id` (unique across choices), `label` and `default` (one of its option IDs).
 - `triggers` — nonempty array. Each trigger has exactly one string reference:
   `object` (part ID) or `assembly` (group ID).
-- `options` — array of exactly two objects. Each has a distinct `id` within
+- `options` — ordered array of at least two objects. Each has a distinct `id` within
   the choice, a `label` and an `effects` array. The default must have no
-  effects; the alternative must have at least one.
+  effects; every other option must have at least one.
 
 Each effect targets `objects` and/or `assemblies` (arrays of IDs, at least
 one target in total). Supply at least one of `yawDegrees`, `translation` or
@@ -215,10 +219,13 @@ one target in total). Supply at least one of `yawDegrees`, `translation` or
   or without a placement change.
 
 All references resolve to named **building** parts. Expand assemblies before
-checking conflicts across the entire document. A part can appear only once
-as a trigger, once as a placement target and once as a hide target. Never
-hide a trigger. A part moved by one choice can be hidden by another.
-Transforms always start from the original pose, not the last selection.
+checking conflicts. Each part can be a trigger only once and must never be
+hidden by a choice. Within an option, write placement and visibility at most
+once each per part. Different options of the **same** choice may affect the
+same parts. Different choices cannot both move the same part or both hide it,
+but one can move a part that another hides. Each option starts from the
+original pose and visibility, not the previous option. Omitted effects reset
+without undoing other choices.
 
 ## Room cutaways
 
@@ -315,7 +322,7 @@ and hide the lampshade independently. Use the hash and node mapping from
     {
       "id": "shared",
       "file": "shared.glb",
-      "sha256": "305ad1a7359b892ed204766a1f7a42c177a9d02a7884f6f20872fedfffadef72",
+      "sha256": "d0f567fa6b9b86a040d6a637dd37a3b7cc2b135ebe06030009bf77b9e234dc3a",
       "meshNodes": 13,
       "objects": [
         {"node": 0, "id": "base", "assembly": "table"},
@@ -351,6 +358,11 @@ and hide the lampshade independently. Use the hash and node mapping from
             "yawDegrees": -90,
             "translation": [3.35, 0, 1]
           }]
+        },
+        {
+          "id": "center",
+          "label": "Centered",
+          "effects": [{"assemblies": ["bed", "linen"], "translation": [2.1, 0, 0]}]
         }
       ]
     },
