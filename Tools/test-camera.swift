@@ -12,6 +12,41 @@ struct CameraChecks {
         return [Float(size.width / 2) + p.x * scale, Float(size.height / 2) - p.y * scale]
     }
 
+    static func checkFlight(_ initial: OrbitCamera, in size: CGSize) {
+        var a = initial, b = initial
+        a.visit(eye: [0, 0, 50], target: .zero, verticalFOV: 60)
+        b.visit(eye: [0, 0, -50], target: .zero, verticalFOV: 40)
+        guard let path = OrbitCamera.Flight(from: a, to: b) else { fatalError() }
+        precondition(path.duration == 1.4)
+        precondition(path.camera(at: 0).savedPose == a.savedPose)
+        precondition(path.camera(at: 2).savedPose == b.savedPose)
+        for i in 1...99 {
+            let frame = path.camera(at: path.duration * Float(i) / 100)
+            let eye = frame.viewMatrix(in: size).columns.3
+            precondition(abs(simd_length(SIMD3(eye.x, eye.y, eye.z)) - 50) < 0.001)
+            if i == 25 { precondition(eye.z > 40) }
+            if i == 50 { precondition(abs(eye.z) < 0.001 && frame.verticalFOV == 50) }
+            if i == 75 { precondition(eye.z < -40) }
+        }
+
+        // The short arc crosses the yaw seam. Start from an already zoomed view.
+        a.visit(eye: [1, 0, -20], target: .zero, verticalFOV: 60)
+        a.magnify(2)
+        b.visit(eye: [2, 0, -5], target: [3, 0, 0], verticalFOV: 70)
+        guard let crossing = OrbitCamera.Flight(from: a, to: b) else { fatalError() }
+        let mid = crossing.camera(at: crossing.duration / 2)
+        precondition(mid.viewMatrix(in: size).columns.3.z < -7)
+        precondition(simd_distance(mid.target, [1.5, 0, 0]) < 0.0001)
+        var restored = b
+        restored.restore(mid.savedPose)
+        precondition(simd_almost_equal_elements(restored.viewMatrix(in: size), mid.viewMatrix(in: size), 0.0001))
+        precondition(restored.verticalFOV == 65)
+        precondition(OrbitCamera.Flight(from: initial, to: b) == nil)
+        a.mode = .gyro
+        precondition(OrbitCamera.Flight(from: a, to: b) == nil)
+        print("Camera flight: eased orbit, short arc, zoom, pivot, lens, resume and exact endpoints passed")
+    }
+
     static func main() {
         var opening = matrix_identity_float4x4
         opening.columns.3 = [12, 4, 30, 1]
@@ -19,6 +54,7 @@ struct CameraChecks {
         let initial = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center)
         let wide = CGSize(width: 800, height: 400)
         let tall = CGSize(width: 400, height: 800)
+        checkFlight(initial, in: wide)
         precondition(initial.isAtOpening)
         var station = initial
         let eye = SIMD3<Float>(1.5, 0.2, -1)

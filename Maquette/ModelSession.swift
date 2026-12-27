@@ -66,19 +66,37 @@ import Observation
         }
     }
 
-    func selectLocation(_ next: Building.Location) {
+    func stopFlight() {
+        scene?.demand.advanceCamera = nil
+    }
+
+    func selectLocation(_ next: Building.Location, reduceMotion: Bool = false) {
         guard let scene, let floor = scene.floors.first(where: { $0.id == next.floor }) ?? scene.floors.first else { return }
+        stopFlight()
+        let fly = !reduceMotion && location != nil && displayedFloor?.cutY == nil && floor.cutY == nil
         if location == nil { previousCamera = scene.framing }
         location = next
         lastLocationID = next.id
         var camera = scene.initialCamera
         camera.visit(eye: next.eye, target: next.target, verticalFOV: next.verticalFOV ?? 60)
-        scene.framing = camera
         requestFloor(floor)
+        guard fly, let flight = OrbitCamera.Flight(from: scene.framing, to: camera) else {
+            scene.framing = camera
+            return
+        }
+        var elapsed: Float = 0
+        scene.demand.advanceCamera = { [weak scene] delta in
+            guard let scene else { return false }
+            elapsed += delta
+            scene.framing = flight.camera(at: elapsed)
+            return elapsed < flight.duration
+        }
+        scene.demand.invalidate()
     }
 
     func selectFloor(_ floor: Building.Floor) {
         guard let scene, scene.floors.contains(floor) else { return }
+        stopFlight()
         if let previousCamera { scene.framing = previousCamera }
         previousCamera = nil
         location = nil
@@ -86,6 +104,7 @@ import Observation
     }
 
     func changeMode(_ mode: CameraMode) {
+        stopFlight()
         if !mode.hasDepth, location != nil, let displayedFloor { selectFloor(displayedFloor) }
         scene?.framing.mode = mode
     }

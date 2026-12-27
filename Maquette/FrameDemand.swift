@@ -25,10 +25,15 @@ import SceneSprockets
         apply?()
     }
 
+    @ObservationIgnored var advanceCamera: ((Float) -> Bool)?
     @ObservationIgnored var advanceCut: ((Float) -> Bool)?
 
     func sceneView(updateAtTime time: Float, deltaTime: Float) {
         flushPreview()
+        if let step = advanceCamera {
+            if !step(deltaTime) { advanceCamera = nil }
+            invalidate()
+        }
         if let step = advanceCut {
             if !step(deltaTime) { advanceCut = nil }
             invalidate()

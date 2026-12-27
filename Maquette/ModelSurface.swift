@@ -12,6 +12,7 @@ struct ModelSurface: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var gyro = GyroLook()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var phase
@@ -53,7 +54,7 @@ struct ModelSurface: View {
                     .onChange(of: inputs, initial: true) { scene.demand.invalidate() }
                     .onChange(of: scene.framing.matrix) { scene.cameraMoved() }
                     .onChange(of: scene.framing.zoom) { scene.cameraMoved() }
-                    .overlay { CameraInput(camera: $scene.framing, gyro: gyro) }
+                    .overlay { CameraInput(camera: manualCamera, gyro: gyro, begin: session.stopFlight) }
                     #if os(iOS)
                     .simultaneousGesture(TapGesture().onEnded { session.controlsHidden.toggle() })
                     #endif
@@ -62,7 +63,13 @@ struct ModelSurface: View {
                     }
                     .onChange(of: gyro.rotation) { scene.cameraMoved() }
                     .onChange(of: phase) {
-                        if phase != .active { scene.editTime(false) }
+                        if phase != .active {
+                            session.stopFlight()
+                            scene.editTime(false)
+                        }
+                    }
+                    .onChange(of: reduceMotion) {
+                        if reduceMotion { session.stopFlight() }
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Architectural model")
@@ -85,15 +92,15 @@ struct ModelSurface: View {
                                 }
                                 if scene.framing.mode == .iso {
                                     Section("Turn Model") {
-                                        Button("Counterclockwise") { scene.framing.turnModel(clockwise: -.pi / 12) }
-                                        Button("Clockwise") { scene.framing.turnModel(clockwise: .pi / 12) }
+                                        Button("Counterclockwise") { manualCamera.wrappedValue.turnModel(clockwise: -.pi / 12) }
+                                        Button("Clockwise") { manualCamera.wrappedValue.turnModel(clockwise: .pi / 12) }
                                     }
                                 } else if scene.framing.mode.hasDepth {
                                     Section("Orbit") {
-                                        Button("Turn Left") { scene.framing.orbit(yawBy: .pi / 8, tiltBy: 0) }
-                                        Button("Turn Right") { scene.framing.orbit(yawBy: -.pi / 8, tiltBy: 0) }
-                                        Button("Raise Camera") { scene.framing.orbit(yawBy: 0, tiltBy: .pi / 12) }
-                                        Button("Lower Camera") { scene.framing.orbit(yawBy: 0, tiltBy: -.pi / 12) }
+                                        Button("Turn Left") { manualCamera.wrappedValue.orbit(yawBy: .pi / 8, tiltBy: 0) }
+                                        Button("Turn Right") { manualCamera.wrappedValue.orbit(yawBy: -.pi / 8, tiltBy: 0) }
+                                        Button("Raise Camera") { manualCamera.wrappedValue.orbit(yawBy: 0, tiltBy: .pi / 12) }
+                                        Button("Lower Camera") { manualCamera.wrappedValue.orbit(yawBy: 0, tiltBy: -.pi / 12) }
                                     }
                                 }
                                 Section("Move Model") {
@@ -157,6 +164,13 @@ struct ModelSurface: View {
         }
     }
 
+    private var manualCamera: Binding<OrbitCamera> {
+        Binding(get: { scene.framing }, set: {
+            session.stopFlight()
+            scene.framing = $0
+        })
+    }
+
     private var cameraMode: Binding<CameraMode> {
         Binding(get: { scene.framing.mode }, set: { session.changeMode($0) })
     }
@@ -165,7 +179,7 @@ struct ModelSurface: View {
         Menu {
             ForEach(session.locations) { location in
                 Button {
-                    session.selectLocation(location)
+                    session.selectLocation(location, reduceMotion: reduceMotion)
                 } label: {
                     if location.id == current.id {
                         Label(location.label, systemImage: "checkmark")
@@ -210,19 +224,19 @@ struct ModelSurface: View {
     }
 
     private var zoomOut: some View {
-        Button("Zoom Out", systemImage: "minus.magnifyingglass") { scene.framing.magnify(1 / 1.5) }
+        Button("Zoom Out", systemImage: "minus.magnifyingglass") { manualCamera.wrappedValue.magnify(1 / 1.5) }
             .disabled(scene.framing.zoom <= scene.framing.zoomRange.lowerBound)
             .keyboardShortcut("-")
     }
 
     private var zoomIn: some View {
-        Button("Zoom In", systemImage: "plus.magnifyingglass") { scene.framing.magnify(1.5) }
+        Button("Zoom In", systemImage: "plus.magnifyingglass") { manualCamera.wrappedValue.magnify(1.5) }
             .disabled(scene.framing.zoom >= scene.framing.zoomRange.upperBound)
             .keyboardShortcut("=")
     }
 
     private func move(_ x: CGFloat, _ y: CGFloat, in size: CGSize) {
-        scene.framing.reframe(from: .zero, to: CGPoint(x: size.width * x / 8, y: size.height * y / 8),
+        manualCamera.wrappedValue.reframe(from: .zero, to: CGPoint(x: size.width * x / 8, y: size.height * y / 8),
                                factor: 1, in: size)
     }
 }

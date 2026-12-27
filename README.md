@@ -14,9 +14,11 @@ Choose Iso for a miniature viewed from 30° above the ground, diagonally across 
 
 The floor picker follows the [document’s floor list](docs/export.md#floors-and-elevations). Pick the first entry for the whole building. Choosing a lower floor cuts the visible building at its authored height without changing the view. You can choose a floor while the building loads. If the document includes a separate interior, the first cut loads it on demand. Keep exploring while it loads; Retry Floor retries just the interior if it fails. Returning to the first entry restores the exterior. Terrain is hidden for cuts and 2D drawings. Documents without multiple floors or saved cameras don’t show the selector.
 
-**Saved cameras:** If the document includes locations, choose the camera icon at the end of the floor picker. The adjacent menu lists the document’s views in order. Choose a name to jump to its perspective and floor, or choose it again to undo any orbit, pan or zoom. Selecting a floor restores your previous framing. The camera icon returns to the last location you chose, initially the first in the list. Reset Framing from a saved camera returns to the whole model in Iso.
+**Saved cameras:** If the document includes locations, choose the camera icon at the end of the floor picker. The adjacent menu lists the document’s views in order. Choose a name to visit its perspective and floor, or choose it again to undo any orbit, pan or zoom. Selecting a floor restores your previous framing. The camera icon returns to the last location you chose, initially the first in the list. Reset Framing from a saved camera returns to the whole model in Iso.
 
 On a cut floor with [room metadata](docs/cutaway.md), Iso opens several rooms at once. Pan and zoom to frame the rooms you want to see. Shared partitions stay low. As you turn, upper walls fade away with their assigned windows and fittings, then fade back in more slowly. Switch to 2D or Perspective for the ordinary floor section. Untagged buildings are unchanged.
+
+Between exterior cameras the view eases around the subject. Touch or click the model to stop where you are, drag to take over, or choose another location to redirect the move. The first view, trips into or out of a cut floor, and selections from Gyro or with Reduce Motion enabled switch immediately.
 
 ## Lighting
 

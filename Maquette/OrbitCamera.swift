@@ -110,6 +110,41 @@ nonisolated struct OrbitCamera {
         offset += point - target
     }
 
+    /// Interpolate in orbit coordinates: a straight eye-to-eye line could cross the house.
+    nonisolated struct Flight {
+        private let start, end: OrbitCamera
+        private let turn, startDepth, endDepth: Float
+        let duration: Float
+
+        init?(from start: OrbitCamera, to end: OrbitCamera) {
+            guard start.mode == .perspective, end.mode == .perspective,
+                  let a = start.locationDepth, let b = end.locationDepth else { return nil }
+            self.start = start
+            self.end = end
+            startDepth = a
+            endDepth = b
+            turn = (end.yaw - start.yaw).remainder(dividingBy: 2 * .pi)
+            let fromEye = start.target + start.matrix.columns.2.xyz * (a / start.zoom)
+            let toEye = end.target + end.matrix.columns.2.xyz * (b / end.zoom)
+            duration = min(1.4, 0.55 + 0.2 * abs(turn) + 0.003 * simd_distance(fromEye, toEye))
+        }
+
+        func camera(at seconds: Float) -> OrbitCamera {
+            guard seconds > 0 else { return start }
+            guard seconds < duration else { return end }
+            let u = seconds / duration
+            let t = u * u * (3 - 2 * u)
+            var camera = start
+            camera.yaw += turn * t
+            camera.tilt += (end.tilt - start.tilt) * t
+            camera.offset += (end.target - start.target) * t
+            camera.verticalFOV += (end.verticalFOV - start.verticalFOV) * t
+            camera.locationDepth = exp(log(startDepth) * (1 - t) + log(endDepth) * t)
+            camera.zoom = start.zoom * pow(end.zoom / start.zoom, t)
+            return camera
+        }
+    }
+
     private var pitchRange: ClosedRange<Float> {
         let lower: Float = locationDepth == nil ? -5 * .pi / 36 : -2 * .pi / 3 + 0.001
         return lower...(.pi / 3 - 0.001)
@@ -121,11 +156,14 @@ nonisolated struct OrbitCamera {
         let yaw, tilt, zoom: Float
         let target: SIMD3<Float>
         let distance, isoDepth: Float
+        // An interrupted flight can have a different lens and radius than its destination.
+        var locationDepth, verticalFOV: Float?
     }
 
     var savedPose: Pose {
         Pose(mode: mode == .gyro ? .perspective : mode, yaw: yaw, tilt: tilt, zoom: zoom,
-             target: target, distance: distance, isoDepth: isoDepth)
+             target: target, distance: distance, isoDepth: isoDepth,
+             locationDepth: locationDepth, verticalFOV: locationDepth == nil ? nil : verticalFOV)
     }
 
     mutating func restore(_ pose: Pose) {
@@ -133,6 +171,11 @@ nonisolated struct OrbitCamera {
               pose.distance.isFinite, pose.isoDepth.isFinite,
               pose.zoom > 0, simd_length_squared(pose.target).isFinite else { return }
         mode = pose.mode == .gyro ? .perspective : pose.mode
+        if locationDepth != nil, let depth = pose.locationDepth, depth.isFinite, depth > 0,
+           let fov = pose.verticalFOV, (1...170).contains(fov) {
+            locationDepth = depth
+            verticalFOV = fov
+        }
         yaw = pose.yaw.remainder(dividingBy: 2 * .pi)
         tilt = mode.hasDepth ? min(pitchRange.upperBound, max(pitchRange.lowerBound, pose.tilt)) : 0
         zoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, pose.zoom))

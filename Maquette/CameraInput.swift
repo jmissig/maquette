@@ -6,6 +6,7 @@ import UIKit
 struct CameraInput: UIViewRepresentable {
     @Binding var camera: OrbitCamera
     let gyro: GyroLook
+    let begin: () -> Void
 
     func makeUIView(context: Context) -> Surface {
         let view = Surface()
@@ -14,12 +15,16 @@ struct CameraInput: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: Surface, context: Context) { view.camera = $camera }
+    func updateUIView(_ view: Surface, context: Context) {
+        view.camera = $camera
+        view.begin = begin
+    }
 
     // Track one contact set so a pinch can translate at the same time. Rebase when
     // fingers change instead of handing a live drag to a second recognizer.
     final class Surface: UIView {
         var camera: Binding<OrbitCamera>?
+        var begin: (() -> Void)?
         private var previous: [CGPoint] = []
 
         private func points(_ event: UIEvent?) -> [CGPoint] {
@@ -30,7 +35,10 @@ struct CameraInput: UIViewRepresentable {
             }
         }
 
-        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { previous = points(event) }
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            begin?()
+            previous = points(event)
+        }
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { previous = points(event) }
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { previous = [] }
 
@@ -54,15 +62,23 @@ import AppKit
 struct CameraInput: NSViewRepresentable {
     @Binding var camera: OrbitCamera
     let gyro: GyroLook
+    let begin: () -> Void
     func makeNSView(context: Context) -> Surface { Surface() }
-    func updateNSView(_ view: Surface, context: Context) { view.camera = $camera }
+    func updateNSView(_ view: Surface, context: Context) {
+        view.camera = $camera
+        view.begin = begin
+    }
 
     final class Surface: NSView {
         var camera: Binding<OrbitCamera>?
+        var begin: (() -> Void)?
         override var isFlipped: Bool { true }
         private var lastPoint: CGPoint?
 
-        override func mouseDown(with event: NSEvent) { lastPoint = convert(event.locationInWindow, from: nil) }
+        override func mouseDown(with event: NSEvent) {
+            begin?()
+            lastPoint = convert(event.locationInWindow, from: nil)
+        }
         override func mouseUp(with event: NSEvent) { lastPoint = nil }
         override func mouseDragged(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)

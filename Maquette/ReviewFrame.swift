@@ -142,13 +142,42 @@ enum ReviewFrame {
             let before = scene.framing.savedPose
             session.enterLocations()
             for (index, location) in session.locations.enumerated() {
+                let previous = scene.framing
+                let exterior = scene.selectedFloor?.cutY == nil
                 if index > 0 { session.selectLocation(location) }
+                let shouldFly = index > 0 && exterior && session.displayedFloor?.cutY == nil
+                guard (scene.demand.advanceCamera != nil) == shouldFly else {
+                    throw PackageIssue("Unexpected camera transition for this floor.")
+                }
+                if shouldFly {
+                    guard scene.framing.savedPose == previous.savedPose else {
+                        throw PackageIssue("Camera jumped before the first frame.")
+                    }
+                    for _ in 0..<100 where scene.framing.savedPose == previous.savedPose {
+                        try await Task.sleep(for: .milliseconds(10))
+                    }
+                    guard scene.framing.savedPose != previous.savedPose, scene.demand.advanceCamera != nil else {
+                        throw PackageIssue("Missing intermediate camera frame.")
+                    }
+                    session.stopFlight()
+                    let interrupted = scene.framing.savedPose
+                    try await Task.sleep(for: .milliseconds(100))
+                    guard scene.framing.savedPose == interrupted else {
+                        throw PackageIssue("Camera kept moving after cancellation.")
+                    }
+                    session.selectLocation(location)
+                    session.selectLocation(location, reduceMotion: true)
+                    guard scene.demand.advanceCamera == nil else { throw PackageIssue("Reduce Motion animated.") }
+                    session.selectLocation(session.locations[index - 1], reduceMotion: true)
+                    session.selectLocation(location)
+                    print("Checked exterior motion, interruption, retargeting and Reduce Motion")
+                }
                 for _ in 0..<500 where session.floorRequest != nil {
                     try await Task.sleep(for: .milliseconds(20))
                 }
                 initial = try await settled(after: initial)
                 let view = scene.framing.viewMatrix(in: window.frame.size)
-                guard session.location?.id == location.id,
+                guard scene.demand.advanceCamera == nil, session.location?.id == location.id,
                       scene.selectedFloor?.id == (location.floor ?? scene.floors.first?.id),
                       simd_distance(view.columns.3, SIMD4(location.eye, 1)) < 0.001,
                       scene.framing.verticalFOV == (location.verticalFOV ?? 60)
