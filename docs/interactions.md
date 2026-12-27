@@ -22,12 +22,12 @@ layout is one choice, not a switch per piece of furniture. Doors, shades and
 lamps have independent choices. Never export every combination as a separate
 scene.
 
-Use the existing [object and assembly IDs](export.md#optional-static-object-metadata).
+Use the existing [object and assembly IDs](package.md#objects).
 An assembly can contain many meshes; a choice can affect many assemblies.
 Keep input bindings separate from the affected parts: moving a lamp with
 the bed need not change what tapping the lamp does.
 
-The [package contract](export.md#model-choices) and [bedroom example](../Tools/fixture-bedroom.json)
+The [package contract](package.md#model-choices) and [bedroom example](../Tools/fixture-bedroom.json)
 define the first two-state implementation. Author transforms directly in the
 recipe today. A later Blender workflow could derive them from reference frames.
 

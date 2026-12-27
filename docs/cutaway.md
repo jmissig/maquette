@@ -5,6 +5,8 @@ one shared partition, one exterior opening and one overhead beam. Leave the rest
 of the house alone. The exported metadata is optional. Existing viewers ignore
 it and retain the ordinary floor view. In Iso the viewer opens rooms together based on their visible footprints.
 
+For the final manifest see [room cutaways](package.md#room-cutaways) and [Iso blockers](package.md#iso-blockers).
+
 ## Deliverable
 
 Keep a private JSON file beside the registered model recipe. Use the **value** of

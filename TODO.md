@@ -21,7 +21,7 @@ Work in order within each dependency chain. Each **Review** calls for human revi
 
 - [ ] Audit the visible seam beside the driveway and the road connection against the registered Blender assembly. Check for missing, duplicated or misaligned surfaces before changing geometry. Reconcile the granite-chip exclusions, deck finishes and ceiling differences before promoting the full-site package. Recheck both deck clearances and preserve the private source revision and export recipe.
 - [ ] Check scale, north, winding, normals, color space and UVs against the source. Review sky/background and views through glass under fixed overcast lighting. Save a matched room-to-window reference when the interior is available.
-- [ ] Extend the [v1 package contract](docs/export.md#draft-manifest-v1) with revision, origin/north, bounds and resource references. Author real assembly, room and layer tags and verify a furnished room on the parcel. Test repeated labels, shared resources and malformed packages against the exporter and reader. Check picking support before assigning selectable roles.
+- [ ] Extend the [v1 package contract](docs/package.md) with revision, origin/north, bounds and resource references. Author real assembly, room and layer tags and verify a furnished room on the parcel. Test repeated labels, shared resources and malformed packages against the exporter and reader. Check picking support before assigning selectable roles.
 - [ ] On iPad, move the terrain while the house loads and check for jumps. Compare Debug Statistics readiness times with first visible frames. Check that a failed later stage leaves the camera usable and reload works. Verify drawing stops at rest and in the background, then resumes on input or foregrounding without a stale frame.
 
 ## 3. Fit the full neighborhood on mobile devices
@@ -42,10 +42,11 @@ Work in order within each dependency chain. Each **Review** calls for human revi
 
 ## 5. Rooms, sections and layer controls
 
-- [ ] Author [two layouts](docs/export.md#model-choices) for a real bedroom. On iPad and iPhone tap the bed to switch, then tap it again to restore. Check gesture conflicts, occlusion, shadow updates, switch latency and memory before adding [transitions and working parts](docs/interactions.md).
+- [ ] Author [two layouts](docs/export.md#author-a-bedroom-layout) for a real bedroom. On iPad and iPhone tap the bed to switch, then tap it again to restore. Check gesture conflicts, occlusion, shadow updates, switch latency and memory before adding [transitions and working parts](docs/interactions.md).
 
 - [ ] Verify [multi-room cutaways](docs/cutaway.md) on iPad. Record slow turns, reversals and pans at room boundaries. Check frame pacing, memory, cap seams, floor/skin/layer exclusions, attachment timing, picking, shadows and restoration. Compare Reduce Motion on/off with fades in both. Review independent obstruction groups separately from wall attachments.
-- [ ] Consider [camera-aware visibility](docs/export.md#possible-direction-camera-aware-visibility) for site stages and objects. Compare two overhead plans before deciding whether the document should override the viewer's camera-mode defaults.
+- [ ] Consider camera-aware visibility for site stages and objects. Compare two overhead plans before deciding whether the document should override the viewer's camera-mode defaults.
+  - Proposal only: `visibleWhen` could combine lists of modes, floors and seasons (any within a list, all specified lists must match). Decide how to distinguish elevations from plans, express alternatives and relate this to [existing visibility rules](docs/package.md#floor-visibility).
 - [ ] **Decide with one room first:** which groups deserve manual toggles versus automatic visibility? Author stable layer membership, site/room variants, finished floor height, section height, grade surfaces, soil boundary, fill and occluder roles. Keep these rules independent of object names and projection.
 - [ ] On iPad and iPhone, switch floors during initial load and interior download, return to Roof and open another document. Verify retry with a missing iCloud stage, camera stability and memory headroom while both variants are resident.
 - [ ] On room selection, move the camera immediately and reuse the interior loader. Keep scenery on return outside; release unused interiors after a grace period or under memory pressure.

@@ -27,7 +27,7 @@ names. Only seasonal stages key on season. An inactive building skin waits until
 it is needed, then compares its own snapshot against the latest edits and floor.
 They retain flattened world transforms, not an editable rig. Floor crossings alone
 need new clipped vertices. A graph hit resolves to the selection independently of
-the camera mask. See the [object contract](export.md#optional-static-object-metadata).
+the camera mask. See the [object contract](package.md#objects).
 Loading an interior is an explicit session operation, not a change to opening stages.
 The room controls, production metadata and touch selection UX are separate work.
 

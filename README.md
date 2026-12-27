@@ -1,8 +1,8 @@
 # Pocket Maquette
 
-A native architectural model viewer for iPad, iPhone and Mac. Open a [Maquette package](docs/export.md) to start in Iso with the document’s framing.
+A native architectural model viewer for iPad, iPhone and Mac. Open a [Maquette package](docs/package.md) to start in Iso with the document’s framing.
 
-The neutral grey backdrop follows Light and Dark Mode. A document with a [skybox](docs/export.md#skyboxes) shows its panorama instead in every view, aligned to true north. Turning changes your view of the horizon; panning and zooming do not move it.
+The neutral grey backdrop follows Light and Dark Mode. A document with a [skybox](docs/package.md#skyboxes) shows its panorama instead in every view, aligned to true north. Turning changes your view of the horizon; panning and zooming do not move it.
 
 ## Exploring a document
 
@@ -12,13 +12,13 @@ On iPhone and iPad, [return to the same model and view](docs/lifecycle.md) after
 
 Choose Iso for a miniature viewed from 30° above the ground, diagonally across the building (45° from the nearest elevation). This puts a square floor tile in a 2:1 diamond. Choose 2D for an overhead plan, or Perspective for depth. In 2D, use the view menu beside the picker to choose Overhead, Front, Right, Back or Left. Drag to pan; the axes stay fixed. On a supported iPhone or iPad, Gyro starts from the perspective view and turns as you move the device. Select another mode to stop. Reset returns to the initial Iso view without changing the floor.
 
-The floor picker follows the [document’s floor list](docs/export.md#floors-and-elevations). Pick the first entry for the whole building. Choosing a lower floor cuts the visible building at its authored height without changing the view. You can choose a floor while the building loads. If the document includes a separate interior, the first cut loads it on demand. Keep exploring while it loads; Retry Floor retries just the interior if it fails. Returning to the first entry restores the exterior. Terrain is hidden for cuts and 2D drawings. Documents without multiple floors or saved cameras don’t show the selector.
+The floor picker follows the [document’s floor list](docs/package.md#floors-and-elevations). Pick the first entry for the whole building. Choosing a lower floor cuts the visible building at its authored height without changing the view. You can choose a floor while the building loads. If the document includes a separate interior, the first cut loads it on demand. Keep exploring while it loads; Retry Floor retries just the interior if it fails. Returning to the first entry restores the exterior. Iso cuts follow the document’s site visibility rules. Other cuts and 2D drawings hide the site. Documents without multiple floors or saved cameras don’t show the selector.
 
 **Saved cameras:** If the document includes locations, choose the camera icon at the end of the floor picker. The adjacent menu lists the document’s views in order. Choose a name to visit its perspective and floor, or choose it again to undo any orbit, pan or zoom. Selecting a floor restores your previous framing. The camera icon returns to the last location you chose, initially the first in the list. Reset Framing from a saved camera returns to the whole model in Iso.
 
 On a cut floor with [room metadata](docs/cutaway.md), Iso opens several rooms at once. Pan and zoom to frame the rooms you want to see. Shared partitions stay low. As you turn, upper walls fade away with their assigned windows and fittings, then fade back in more slowly. Switch to 2D or Perspective for the ordinary floor section. Untagged buildings are unchanged.
 
-In a [fixed-eye location](docs/export.md#saved-camera-locations), drag to look around from where you stand. Pinch or scroll to zoom the lens without moving. Camera Controls offers Look Around instead of Orbit. Untagged views still orbit.
+In a [fixed-eye location](docs/package.md#saved-camera-locations), drag to look around from where you stand. Pinch or scroll to zoom the lens without moving. Camera Controls offers Look Around instead of Orbit. Untagged views still orbit.
 
 Between exterior orbit cameras the view eases around the subject. Touch or click the model to stop where you are, drag to take over, or choose another location to redirect the move. The first view, trips into or out of a fixed-eye view or cut floor, and selections from Gyro or with Reduce Motion enabled switch immediately.
 
@@ -28,13 +28,13 @@ Open Lighting (cloud, sun or snowflake) in the toolbar. **Overcast** uses diffus
 
 While dragging the time slider, the clock follows your finger and each preview frame uses the latest time. Release to see full shading and shadows at that minute, once camera motion and cutaway fades have settled.
 
-A [solar table and seasonal tags](docs/export.md#sun-and-seasons) make the comparison site-specific. Without a table, the viewer labels its example sun path as approximate. Untagged objects stay visible in both seasons; snow and leaf removal require authored geometry. This is a visual study, not a measure of indoor illuminance.
+A [solar table and seasonal tags](docs/package.md#sun-and-seasons) make the comparison site-specific. Without a table, the viewer labels its example sun path as approximate. Untagged objects stay visible in both seasons; snow and leaf removal require authored geometry. This is a visual study, not a measure of indoor illuminance.
 
 ## Camera controls
 
 In Iso and 2D, zoom in until the shorter side of the view spans 3 metres. Smaller opening frames stay available at their original scale.
 
-In a model with [layout choices](docs/export.md#model-choices), tap or click an assigned item such as the bed to switch arrangements. Tap it in its new position to switch back. The view stays put. Reopening the model starts with the original arrangement.
+In a model with [layout choices](docs/package.md#model-choices), tap or click an assigned item such as the bed to switch arrangements. Tap it in its new position to switch back. The view stays put. Reopening the model starts with the original arrangement.
 
 To orbit a room, pan it to the middle of the screen in Iso and choose Perspective. The heading, center and scale at the pivot carry over. A one-finger drag orbits that point, not the point where the drag starts. Two-finger panning moves the pivot horizontally through the model, not up into the air. Pinching uses the same horizontal plane under your fingers, with limited reach near the horizon. Returning to Iso keeps the heading and center and restores the 30° angle.
 
