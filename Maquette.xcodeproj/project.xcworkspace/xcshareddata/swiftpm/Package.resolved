@@ -94,10 +94,10 @@
     {
       "identity" : "scenesprockets",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/schwa/SceneSprockets",
+      "location" : "https://github.com/jmissig/SceneSprockets",
       "state" : {
-        "branch" : "main",
-        "revision" : "21adc347c5e55aca98e646f4798288209e781022"
+        "branch" : "maquette/texture-lifetime",
+        "revision" : "02a4fc33d13b2a0f9195dfcbdb45281544a0ee07"
       }
     },
     {

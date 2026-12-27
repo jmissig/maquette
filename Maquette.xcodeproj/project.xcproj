@@ -11,7 +11,7 @@
     ],
   },
   "packages": [
-    { "kind": "remote", "repository": "https://github.com/schwa/SceneSprockets", "version": { "branch": "main" } },
+    { "kind": "remote", "repository": "https://github.com/jmissig/SceneSprockets", "version": { "branch": "maquette/texture-lifetime" } },
     { "kind": "remote", "repository": "https://github.com/schwa/MetalSprockets", "version": { "branch": "main" } },
   ],
   "files": [

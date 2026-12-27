@@ -15,7 +15,7 @@ nonisolated struct MotionMatte {
     private let layout: MTLVertexDescriptor
 
     private let surfaces: ArgumentBuffer
-    private let materialIndices: [UInt32]
+    private let placements: [Transform]
     private let batches: [PBRModel.Batch]
     #if MAQUETTE_PROFILE
     var batchCount: Int { batches.count }
@@ -76,7 +76,7 @@ nonisolated struct MotionMatte {
         let countOfMaterials = Set(batches.map { ObjectIdentifier($0.material) }).count
         let table = ArgumentBuffer(device: model.instanceBuffer.device, count: countOfMaterials, label: "Static matte materials")
         var slots: [ObjectIdentifier: UInt32] = [:]
-        materialIndices = batches.map { batch in
+        let materialIndices: [UInt32] = batches.map { batch in
             let key = ObjectIdentifier(batch.material)
             if let index = slots[key] { return index }
             let index = slots.count
@@ -92,6 +92,21 @@ nonisolated struct MotionMatte {
             slots[key] = UInt32(index)
             return UInt32(index)
         }
+        // A placement edit builds a new stage. Only visibility and the camera
+        // origin change during motion, not the world or normal transforms.
+        var records: [Transform] = []
+        records.reserveCapacity(batches.reduce(0) { $0 + $1.instanceCount })
+        for (batch, material) in zip(batches, materialIndices) {
+            for (node, local) in zip(batch.nodeIndices, batch.instanceMatrices) {
+                let world = model.restPose.worldMatrices[node] * local
+                let n = world.inverse.transpose
+                records.append(Transform(world: world, normal: simd_float3x3(
+                    SIMD3(n.columns.0.x, n.columns.0.y, n.columns.0.z),
+                    SIMD3(n.columns.1.x, n.columns.1.y, n.columns.1.z),
+                    SIMD3(n.columns.2.x, n.columns.2.y, n.columns.2.z)), material: material))
+            }
+        }
+        placements = records
         surfaces = table
         prepared = remainder.flatMap(MotionPBR.init)
         self.geometry = geometry
@@ -119,18 +134,20 @@ nonisolated struct MotionMatte {
               lighting.lights.count == 1, let sun = lighting.lights.first, sun.type == .directional else { return nil }
         var rows: [DrawRow] = []
         rows.reserveCapacity(batches.count)
+        // Offset once per visible instance, not once per vertex. Keep each
+        // batch contiguous even when the frustum skips intervening nodes.
         var transforms: [Transform] = []
-        transforms.reserveCapacity(batches.count)
-        for (batch, material) in zip(batches, materialIndices) {
+        transforms.reserveCapacity(placements.count)
+        var index = 0
+        for batch in batches {
             let start = transforms.count
-            // firstInstance indexes the packed GPU table, NOT opaqueInstances.
-            for (node, local) in zip(batch.nodeIndices, batch.instanceMatrices) where pose.isVisible(node) {
-                let world = pose.worldMatrices[node] * local
-                let n = world.inverse.transpose
-                transforms.append(Transform(world: world, normal: simd_float3x3(
-                    SIMD3(n.columns.0.x, n.columns.0.y, n.columns.0.z),
-                    SIMD3(n.columns.1.x, n.columns.1.y, n.columns.1.z),
-                    SIMD3(n.columns.2.x, n.columns.2.y, n.columns.2.z)), material: material))
+            for node in batch.nodeIndices {
+                if pose.isVisible(node) {
+                    var placement = placements[index]
+                    placement.world.columns.3 -= SIMD4(origin, 0)
+                    transforms.append(placement)
+                }
+                index += 1
             }
             guard transforms.count > start else { continue }
             let p = batch.primitive

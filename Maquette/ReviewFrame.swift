@@ -695,6 +695,24 @@ enum ReviewFrame {
             let base = output.deletingPathExtension()
             try render(scene, to: base.appendingPathExtension("\(index).png"))
             scene.reviewOrdinaryFloor = true
+            if index == 0, !cut.loweredGroups.isEmpty {
+                // Stop the camera with the fade still in progress. Wall-clock
+                // settling must not outrun a delayed frame callback.
+                scene.cameraMoved()
+                scene.demand.sceneView(updateAtTime: 0, deltaTime: 0.05)
+                try await Task.sleep(for: .milliseconds(320))
+                guard !scene.moving, scene.demand.advanceCut != nil,
+                      scene.graph.environment.ambientOcclusion == nil, scene.lightingFrame.shadows == nil,
+                      scene.projection(for: camera, in: size).categoryBitMask == ResidentStage.motionMask
+                else { throw PackageIssue("Lighting restored during an active fade.") }
+                for tick in 1...6 where scene.demand.advanceCut != nil {
+                    scene.demand.sceneView(updateAtTime: Float(tick) * 0.05, deltaTime: 0.05)
+                }
+                guard scene.demand.advanceCut == nil, scene.graph.environment.ambientOcclusion != nil,
+                      scene.projection(for: camera, in: size).categoryBitMask == .max
+                else { throw PackageIssue("Lighting did not return after the last fade.") }
+                print("Fade outlasted camera motion; full shading restored.")
+            }
             scene.settleCut()
             guard scene.activeCut == .init() else { throw PackageIssue("Failed to restore walls.") }
             try render(scene, to: base.appendingPathExtension("\(index).ordinary.png"))

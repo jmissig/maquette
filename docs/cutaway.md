@@ -133,6 +133,8 @@ with its authored attachments. Closed wall sections get a top face using
 even-odd fill to preserve holes. Open or excessively complex sections may
 remain uncapped. One opacity per group fades out over 120 ms and back over
 250 ms at normal frame rates. Reversals continue from the current opacity.
+Keep preview shading until the final fade callback, even if the camera has
+already settled. Finishing a fade does not restart the camera timer.
 Reduce Motion keeps these fades. No attachment is inferred from a name or
 from its proximity to the wall.
 

@@ -137,7 +137,9 @@ import simd
         return projection
     }
 
-    private var previewing: Bool { moving || previewingTime }
+    // The camera timer can expire before a returning wall finishes fading.
+    // Keep one quality decision for culling, lighting and the shadow cache.
+    private var previewing: Bool { moving || previewingTime || !fades.isEmpty }
     var lightingFrame: StaticShadows.Frame { shadows.frame(graph: graph, moving: previewing || !hasDirectLight) }
     private(set) var moving = false
     private let shadows: StaticShadows
@@ -190,9 +192,9 @@ import simd
             let target: Float = new.contains(key) ? 0 : 1
             fades[key] = .init(opacity: fades[key]?.opacity ?? (1 - target), target: target)
         }
-        guard !fades.isEmpty else { return }
+        guard !fades.isEmpty, demand.advanceCut == nil else { return }
         demand.advanceCut = { [weak self] dt in self?.advanceCut(by: dt) ?? false }
-        invalidate()
+        updateQuality()
     }
 
     @discardableResult
@@ -205,16 +207,17 @@ import simd
             for stage in contents.values { stage.setOpacity(fade.opacity, group: key) }
             fades[key] = fade.opacity == fade.target ? nil : fade
         }
-        if fades.isEmpty { invalidate() }
+        if fades.isEmpty { updateQuality() }
         return !fades.isEmpty
     }
 
     func settleCut() {
+        let wasFading = !fades.isEmpty
         fades.removeAll()
         demand.advanceCut = nil
         let lowered = activeCut.loweredGroups
         for stage in contents.values { stage.settle(lowered) }
-        invalidate()
+        if wasFading { updateQuality() } else { invalidate() }
     }
 
     let floors: [Building.Floor]

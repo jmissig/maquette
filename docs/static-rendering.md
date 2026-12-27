@@ -88,8 +88,11 @@ improvement in peak memory, or a measurement of presented FPS.
 ### Prepared motion draws
 
 A mixed stage keeps one matte argument buffer and one matte draw list per
-visible stage rather than a chain of bindings per finish. Each transform
-carries its material index. `MotionPBR` prepares the remaining eligible
+visible stage rather than a chain of bindings per finish. Prepare world and
+inverse-transpose normal matrices with the material index in matte batch order
+once per stage snapshot. Compact visible records per frame, subtracting the
+camera origin from translation only. This keeps one contiguous draw per batch
+without an extra vertex-shader lookup. `MotionPBR` prepares the remaining eligible
 opaque and masked triangles with SceneSprockets’ PBR vertex and fragment
 shaders. Material records are shared by identity **and** normal/tangent
 availability. Draw rows retain the original base instance; the frame filters
@@ -146,7 +149,15 @@ fixture, 16 matched pixel-for-pixel. The rotated and zoomed full-site views diff
 by at most 2 and 5 levels per RGB channel respectively. The engine recomputes
 camera-relative projection matrices, so don't assume exact equality after moving.
 
-### Upstream texture lifetime (not fixed in normal builds)
+### Upstream texture lifetime
+
+Normal builds use [the temporary SceneSprockets fix](https://github.com/jmissig/SceneSprockets/commit/02a4fc33d13b2a0f9195dfcbdb45281544a0ee07)
+on `maquette/texture-lifetime`, one change on top of upstream `21adc347`.
+No build hook edits SwiftPM checkouts. When upstream releases the initialized
+results correctly, return the project reference to `schwa/SceneSprockets`
+on `main`, resolve the lockfile and verify both [reopen checks](../README.md#profiling-the-renderer).
+Check the weak texture probe and post-close Metal allocation across the run,
+not just scene release or process footprint.
 
 SceneSprockets `21adc347`, `GLTFMaterialResource.swift` in `GLTFTextureCache.preload`,
 initializes an unsafe buffer of optional texture results and deallocates its storage
@@ -159,8 +170,7 @@ was tested with an isolated compiler file overlay against the identical source r
 the texture probe cleared, rendered close-to-close Metal allocation stayed near 77 MB,
 and load-only Metal allocation settled near 5 MB. Process footprint is a separate
 measurement; it still rose before levelling near 1.47 GB in the rendered run.
-The patch is for upstream review, not an automatic modification of a SwiftPM checkout.
-Re-run both modes when updating the dependency. No fork or project build override.
+The patch file records the same change for comparison with upstream.
 
 ## Original migration rationale
 
