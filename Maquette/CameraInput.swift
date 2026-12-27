@@ -84,7 +84,7 @@ struct CameraInput: NSViewRepresentable {
             let point = convert(event.locationInWindow, from: nil)
             defer { lastPoint = point }
             guard let lastPoint else { return }
-            if event.modifierFlags.contains(.shift) {
+            if event.modifierFlags.contains(.shift), camera?.wrappedValue.looksInPlace != true {
                 camera?.wrappedValue.reframe(from: lastPoint, to: point, factor: 1, in: bounds.size)
             } else {
                 camera?.wrappedValue.drag(CGSize(width: point.x - lastPoint.x, height: point.y - lastPoint.y),
@@ -94,7 +94,8 @@ struct CameraInput: NSViewRepresentable {
 
         override func scrollWheel(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)
-            if event.hasPreciseScrollingDeltas && !event.modifierFlags.contains(.option) {
+            if event.hasPreciseScrollingDeltas && !event.modifierFlags.contains(.option)
+                && camera?.wrappedValue.looksInPlace != true {
                 let end = CGPoint(x: point.x + event.scrollingDeltaX, y: point.y + event.scrollingDeltaY)
                 camera?.wrappedValue.reframe(from: point, to: end, factor: 1, in: bounds.size)
             } else {

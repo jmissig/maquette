@@ -1,6 +1,13 @@
 import Foundation
 import Observation
 
+private extension OrbitCamera {
+    mutating func visit(_ location: Building.Location) {
+        visit(eye: location.eye, target: location.target, verticalFOV: location.verticalFOV ?? 60,
+              lookInPlace: location.navigation == .look)
+    }
+}
+
 /// A single open request owns all publications, including partial results. A
 /// cancelled load can never write into the replacement document's state.
 @Observable final class ModelSession: Identifiable {
@@ -78,7 +85,7 @@ import Observation
         location = next
         lastLocationID = next.id
         var camera = scene.initialCamera
-        camera.visit(eye: next.eye, target: next.target, verticalFOV: next.verticalFOV ?? 60)
+        camera.visit(next)
         requestFloor(floor)
         guard fly, let flight = OrbitCamera.Flight(from: scene.framing, to: camera) else {
             scene.framing = camera
@@ -296,7 +303,7 @@ import Observation
                         previousCamera = previous
                         location = saved
                         lastLocationID = saved.id
-                        camera.visit(eye: saved.eye, target: saved.target, verticalFOV: saved.verticalFOV ?? 60)
+                        camera.visit(saved)
                     }
                     if state.locationID == nil || location != nil { camera.restore(state.camera) }
                     model.framing = camera

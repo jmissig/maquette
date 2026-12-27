@@ -146,6 +146,7 @@ enum ReviewFrame {
                 let exterior = scene.selectedFloor?.cutY == nil
                 if index > 0 { session.selectLocation(location) }
                 let shouldFly = index > 0 && exterior && session.displayedFloor?.cutY == nil
+                    && !previous.looksInPlace && location.navigation != .look
                 guard (scene.demand.advanceCamera != nil) == shouldFly else {
                     throw PackageIssue("Unexpected camera transition for this floor.")
                 }
@@ -180,8 +181,19 @@ enum ReviewFrame {
                 guard scene.demand.advanceCamera == nil, session.location?.id == location.id,
                       scene.selectedFloor?.id == (location.floor ?? scene.floors.first?.id),
                       simd_distance(view.columns.3, SIMD4(location.eye, 1)) < 0.001,
+                      scene.framing.looksInPlace == (location.navigation == .look),
                       scene.framing.verticalFOV == (location.verticalFOV ?? 60)
                 else { throw PackageIssue("Saved camera did not match the package.") }
+                if scene.framing.looksInPlace {
+                    let lens = scene.framing.lensFOV
+                    scene.framing.drag(CGSize(width: 80, height: 12), in: window.frame.size)
+                    scene.framing.magnify(1.5)
+                    initial = try await settled(after: initial)
+                    let turned = scene.framing.viewMatrix(in: window.frame.size)
+                    guard turned.columns.3 == view.columns.3, turned.columns.2 != view.columns.2,
+                          scene.framing.lensFOV <= lens else { throw PackageIssue("Fixed-eye camera drifted.") }
+                    print("Checked fixed eye and lens", lens, scene.framing.lensFOV)
+                }
             }
             session.selectFloor(floor)
             initial = try await settled(after: initial)

@@ -366,11 +366,16 @@ Each object describes an upright perspective camera:
 - `id` (required string): stable, nonblank and unique within `locations`.
 - `label` (required string): nonblank menu title. Use the ID, not the label, for lookup.
 - `eye` (required array of three numbers): camera position in document metres, [x, y, z], Y up.
-- `target` (required array of three numbers): look-at point and orbit pivot in the same coordinates.
+- `target` (required array of three numbers): initial look-at point in the same coordinates.
   The eye-to-target distance must exceed 0.05 m, and the horizontal (XZ) separation
   must exceed 0.1% of that distance so the upright direction is defined.
 - `floor` (optional string): an existing `floors[].id`. Omit for the whole model.
   A cut floor loads the interior skin if available.
+- `navigation` (optional string): `"orbit"` (default) moves the eye around the target;
+  `"look"` fixes the eye, uses the target for initial direction, and changes the
+  lens instead of moving when zooming. Use `"look"` for a room or a stationary
+  outdoor viewpoint. Floor visibility does not determine navigation. Flights
+  require two orbit views of the uncut model.
 - `verticalFOV` (optional number): vertical field of view in degrees, 1–170 inclusive,
   default 60. Changing the viewport aspect ratio preserves the eye and vertical angle.
 
@@ -384,7 +389,7 @@ Manifest excerpt with an exterior and an indoor view:
   ],
   "locations": [
     {"id": "approach", "label": "Approach", "eye": [4, 2, 6], "target": [0, 0, 0]},
-    {"id": "inside", "label": "Inside", "floor": "entry", "eye": [1.5, 0.2, 0], "target": [3, 0, 0], "verticalFOV": 74}
+    {"id": "inside", "navigation": "look", "label": "Inside", "floor": "entry", "eye": [1.5, 0.2, 0], "target": [3, 0, 0], "verticalFOV": 74}
   ]
 }
 ```

@@ -6,13 +6,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check import check, check_floors, check_objects, check_skybox, check_solar, check_static
+from check import check, check_floors, check_locations, check_objects, check_skybox, check_solar, check_static
 from ground import light_paint
 from recipe import matching_frame, validate
 from uv import compact
 
 
 class ExportTests(unittest.TestCase):
+    def test_location_navigation(self):
+        view = dict(id='porch', label='Porch', eye=[1, 1, 1], target=[0, 1, 0])
+        check_locations([view], set())
+        for navigation in ('look', 'orbit'):
+            check_locations([dict(view, navigation=navigation)], set())
+        for navigation in ('walk', True, 1, []):
+            with self.assertRaises(ValueError):
+                check_locations([dict(view, navigation=navigation)], set())
+
     def test_tagged_stages(self):
         doc = dict(scenes=[dict(nodes=[0])], nodes=[dict(children=[1]), dict(mesh=0), dict(mesh=1)])
         check_static(doc, [dict(node=1)])

@@ -103,6 +103,8 @@ nonisolated struct Building: Decodable {
     }
 
     nonisolated struct Location: Decodable, Identifiable {
+        nonisolated enum Navigation: String, Decodable { case orbit, look }
+        let navigation: Navigation?
         let id, label: String
         let eye, target: SIMD3<Float>
         let floor: String?

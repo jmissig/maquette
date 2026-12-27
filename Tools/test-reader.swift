@@ -76,9 +76,16 @@ struct ReaderChecks {
                                       "eye": [2, 1, 3], "target": [0, 1, 0]]
         let located = try read(floors: views, locations: [roomView])
         precondition(located.locations?.first?.eye == [2, 1, 3])
+        precondition(located.locations?.first?.navigation == nil)
+        for tag in ["look", "orbit"] {
+            var tagged = roomView
+            tagged["navigation"] = tag
+            let result = try read(floors: views, locations: [tagged])
+            precondition(result.locations?.first?.navigation?.rawValue == tag)
+        }
         reject("missing camera floor", try read(locations: [roomView]))
         reject("duplicate camera", try read(floors: views, locations: [roomView, roomView]))
-        for bad in [["target": [2, 1, 3]], ["target": [2, 0, 3]], ["eye": [0]], ["verticalFOV": 180],
+        for bad in [["target": [2, 1, 3]], ["target": [2, 0, 3]], ["eye": [0]], ["verticalFOV": 180], ["navigation": "walk"],
                     ["label": " "]] as [[String: Any]] {
             reject("invalid camera", try read(floors: views, locations: [roomView.merging(bad) { _, new in new }]))
         }

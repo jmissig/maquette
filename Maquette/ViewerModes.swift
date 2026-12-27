@@ -6,7 +6,7 @@ import simd
 extension OrbitCamera {
     func projection(in size: CGSize) -> SceneSprockets.Camera {
         if mode.hasDepth {
-            return .perspective(fieldOfView: .degrees(verticalFOV), zClip: hasSurround ? 0.05...5_000 : 0.01...1_000)
+            return .perspective(fieldOfView: .degrees(lensFOV), zClip: hasSurround ? 0.05...5_000 : 0.01...1_000)
         }
         if hasSurround && !mode.flat {
             return .orthographic(halfHeight: halfHeight(in: size), zClip: 0.01...5_000)

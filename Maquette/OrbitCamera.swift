@@ -45,12 +45,20 @@ nonisolated struct OrbitCamera {
     private let isoOpening: simd_float4x4
     private var isoDepth: Float
     private var locationDepth: Float?
+    private var fixedEye: SIMD3<Float>?
+    var looksInPlace: Bool { mode.hasDepth && fixedEye != nil }
+
+    // In a fixed station zoom changes the lens, never the eye or the authored FOV.
+    var lensFOV: Float {
+        guard looksInPlace, zoom != 1 else { return verticalFOV }
+        return atan(tan(verticalFOV * .pi / 360) / zoom) * 360 / .pi
+    }
     private(set) var verticalFOV: Float = 60
     private var yaw: Float = 0
     private var tilt: Float = 0
     private var offset = SIMD3<Float>.zero
     private(set) var zoom: Float = 1
-    let zoomRange: ClosedRange<Float>
+    private(set) var zoomRange: ClosedRange<Float>
     let hasSurround: Bool
 
     init(opening: simd_float4x4, width: Float, height: Float, buildingCenter: SIMD3<Float>, frontYaw: Float = 0, hasSurround: Bool = false) {
@@ -98,7 +106,8 @@ nonisolated struct OrbitCamera {
     }
 
     /// Package coordinates are in world metres. Keep the eye fixed across viewport changes.
-    mutating func visit(eye: SIMD3<Float>, target point: SIMD3<Float>, verticalFOV: Float) {
+    mutating func visit(eye: SIMD3<Float>, target point: SIMD3<Float>, verticalFOV: Float,
+                        lookInPlace: Bool = false) {
         let back = eye - point
         let base = isoOpening.columns.2
         mode = .perspective
@@ -107,6 +116,14 @@ nonisolated struct OrbitCamera {
         zoom = 1
         locationDepth = simd_length(back)
         self.verticalFOV = verticalFOV
+        fixedEye = lookInPlace ? eye : nil
+        if lookInPlace {
+            // Match the room lens range but always allow the authored starting view.
+            let tangent = tan(verticalFOV * .pi / 360)
+            zoomRange = min(1, tangent / tan(85 * Float.pi / 360))...max(1, tangent / tan(25 * Float.pi / 360))
+        } else {
+            zoomRange = (hasSurround ? 0.05 : 0.5)...8
+        }
         offset += point - target
     }
 
@@ -118,6 +135,7 @@ nonisolated struct OrbitCamera {
 
         init?(from start: OrbitCamera, to end: OrbitCamera) {
             guard start.mode == .perspective, end.mode == .perspective,
+                  !start.looksInPlace, !end.looksInPlace,
                   let a = start.locationDepth, let b = end.locationDepth else { return nil }
             self.start = start
             self.end = end
@@ -171,7 +189,7 @@ nonisolated struct OrbitCamera {
               pose.distance.isFinite, pose.isoDepth.isFinite,
               pose.zoom > 0, simd_length_squared(pose.target).isFinite else { return }
         mode = pose.mode == .gyro ? .perspective : pose.mode
-        if locationDepth != nil, let depth = pose.locationDepth, depth.isFinite, depth > 0,
+        if !looksInPlace, locationDepth != nil, let depth = pose.locationDepth, depth.isFinite, depth > 0,
            let fov = pose.verticalFOV, (1...170).contains(fov) {
             locationDepth = depth
             verticalFOV = fov
@@ -234,7 +252,7 @@ nonisolated struct OrbitCamera {
             }
             return pose
         }
-        pose.columns.3 = SIMD4(target + pose.columns.2.xyz * eyeDistance(in: size), 1)
+        pose.columns.3 = SIMD4(fixedEye ?? (target + pose.columns.2.xyz * eyeDistance(in: size)), 1)
         return mode == .gyro ? pose * simd_float4x4(look) : pose
     }
 
@@ -269,6 +287,12 @@ nonisolated struct OrbitCamera {
             reframe(from: .zero, to: CGPoint(x: delta.width, y: delta.height), factor: 1, in: size)
             return
         }
+        if looksInPlace {
+            // Drag the image under the finger. Narrow lenses need smaller angular steps.
+            let scale = 2 * tan(lensFOV * .pi / 360) / Float(size.height)
+            orbit(yawBy: atan(Float(delta.width) * scale), tiltBy: -atan(Float(delta.height) * scale))
+            return
+        }
         let sensitivity = Float.pi / Float(max(size.width, size.height))
         orbit(yawBy: -Float(delta.width) * sensitivity, tiltBy: Float(delta.height) * sensitivity)
     }
@@ -288,6 +312,10 @@ nonisolated struct OrbitCamera {
     /// Move the world point under the old centroid to the new one, even at a zoom limit.
     mutating func reframe(from start: CGPoint, to end: CGPoint, factor: CGFloat, clockwise: Float = 0, in size: CGSize) {
         guard size.width > 0, size.height > 0, factor.isFinite, factor > 0 else { return }
+        if looksInPlace {
+            magnify(Float(factor))
+            return
+        }
         func displacement(_ point: CGPoint, _ camera: OrbitCamera) -> SIMD3<Float> {
             let scale = 2 * camera.halfHeight(in: size) / Float(size.height)
             let basis = camera.matrix

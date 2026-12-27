@@ -12,6 +12,36 @@ struct CameraChecks {
         return [Float(size.width / 2) + p.x * scale, Float(size.height / 2) - p.y * scale]
     }
 
+    static func checkLook(_ initial: OrbitCamera, in size: CGSize) {
+        let eye = SIMD3<Float>(2, 1.6, 8), aim = SIMD3<Float>(2, 1.6, 0)
+        var room = initial
+        room.visit(eye: eye, target: aim, verticalFOV: 62, lookInPlace: true)
+        let start = room
+        let delta = CGSize(width: 80, height: 20)
+        room.drag(delta, in: size)
+        let view = room.viewMatrix(in: size)
+        precondition(view.columns.3 == SIMD4(eye, 1))
+        precondition(view.columns.2.x > 0 && view.columns.2.y < 0)
+        room.twoFingers(from: .zero, CGPoint(x: 100, y: 0), to: CGPoint(x: 40, y: 8),
+                        CGPoint(x: 240, y: 8), in: size)
+        precondition(room.viewMatrix(in: size) == view && room.lensFOV < 62)
+        var restored = start
+        restored.restore(room.savedPose)
+        precondition(restored.lensFOV == room.lensFOV)
+        precondition(simd_almost_equal_elements(restored.viewMatrix(in: size), view, 0.0001))
+        room.mode = .gyro
+        let rotation = simd_quatf(angle: 1, axis: [0, 1, 0])
+        precondition(room.viewMatrix(in: size, look: rotation).columns.3 == SIMD4(eye, 1))
+        var outside = start
+        outside.visit(eye: eye, target: aim, verticalFOV: 62)
+        precondition(OrbitCamera.Flight(from: outside, to: start) == nil)
+        precondition(OrbitCamera.Flight(from: start, to: outside) == nil)
+        outside.drag(delta, in: size)
+        precondition(simd_distance(outside.target, aim) < 0.0001)
+        precondition(simd_distance(outside.viewMatrix(in: size).columns.3, SIMD4(eye, 1)) > 0.1)
+        print("Look drag, pinch, lens, restore, gyro, flight exclusion and orbit passed")
+    }
+
     static func checkFlight(_ initial: OrbitCamera, in size: CGSize) {
         var a = initial, b = initial
         a.visit(eye: [0, 0, 50], target: .zero, verticalFOV: 60)
@@ -54,6 +84,8 @@ struct CameraChecks {
         let initial = OrbitCamera(opening: opening, width: 40, height: 20, buildingCenter: center)
         let wide = CGSize(width: 800, height: 400)
         let tall = CGSize(width: 400, height: 800)
+        checkLook(initial, in: wide)
+        checkLook(initial, in: tall)
         checkFlight(initial, in: wide)
         precondition(initial.isAtOpening)
         var station = initial

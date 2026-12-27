@@ -18,7 +18,9 @@ The floor picker follows the [document’s floor list](docs/export.md#floors-and
 
 On a cut floor with [room metadata](docs/cutaway.md), Iso opens several rooms at once. Pan and zoom to frame the rooms you want to see. Shared partitions stay low. As you turn, upper walls fade away with their assigned windows and fittings, then fade back in more slowly. Switch to 2D or Perspective for the ordinary floor section. Untagged buildings are unchanged.
 
-Between exterior cameras the view eases around the subject. Touch or click the model to stop where you are, drag to take over, or choose another location to redirect the move. The first view, trips into or out of a cut floor, and selections from Gyro or with Reduce Motion enabled switch immediately.
+In a [fixed-eye location](docs/export.md#saved-camera-locations), drag to look around from where you stand. Pinch or scroll to zoom the lens without moving. Camera Controls offers Look Around instead of Orbit. Untagged views still orbit.
+
+Between exterior orbit cameras the view eases around the subject. Touch or click the model to stop where you are, drag to take over, or choose another location to redirect the move. The first view, trips into or out of a fixed-eye view or cut floor, and selections from Gyro or with Reduce Motion enabled switch immediately.
 
 ## Lighting
 

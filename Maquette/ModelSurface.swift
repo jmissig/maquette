@@ -73,7 +73,9 @@ struct ModelSurface: View {
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Architectural model")
-                    .accessibilityHint("Use the camera controls to turn, pan or zoom.")
+                    .accessibilityHint(scene.framing.looksInPlace
+                        ? Text("Use the camera controls to look around or zoom.")
+                        : Text("Use the camera controls to turn, pan or zoom."))
                     #if os(iOS)
                     .accessibilityAction(named: controlsHidden ? Text("Show Controls") : Text("Hide Controls")) {
                         session.controlsHidden.toggle()
@@ -95,6 +97,13 @@ struct ModelSurface: View {
                                         Button("Counterclockwise") { manualCamera.wrappedValue.turnModel(clockwise: -.pi / 12) }
                                         Button("Clockwise") { manualCamera.wrappedValue.turnModel(clockwise: .pi / 12) }
                                     }
+                                } else if scene.framing.looksInPlace {
+                                    Section("Look Around") {
+                                        Button("Look Left") { manualCamera.wrappedValue.orbit(yawBy: .pi / 8, tiltBy: 0) }
+                                        Button("Look Right") { manualCamera.wrappedValue.orbit(yawBy: -.pi / 8, tiltBy: 0) }
+                                        Button("Look Up") { manualCamera.wrappedValue.orbit(yawBy: 0, tiltBy: -.pi / 12) }
+                                        Button("Look Down") { manualCamera.wrappedValue.orbit(yawBy: 0, tiltBy: .pi / 12) }
+                                    }
                                 } else if scene.framing.mode.hasDepth {
                                     Section("Orbit") {
                                         Button("Turn Left") { manualCamera.wrappedValue.orbit(yawBy: .pi / 8, tiltBy: 0) }
@@ -103,11 +112,13 @@ struct ModelSurface: View {
                                         Button("Lower Camera") { manualCamera.wrappedValue.orbit(yawBy: 0, tiltBy: -.pi / 12) }
                                     }
                                 }
-                                Section("Move Model") {
-                                    Button("Left") { move(-1, 0, in: proxy.size) }
-                                    Button("Right") { move(1, 0, in: proxy.size) }
-                                    Button("Up") { move(0, -1, in: proxy.size) }
-                                    Button("Down") { move(0, 1, in: proxy.size) }
+                                if !scene.framing.looksInPlace {
+                                    Section("Move Model") {
+                                        Button("Left") { move(-1, 0, in: proxy.size) }
+                                        Button("Right") { move(1, 0, in: proxy.size) }
+                                        Button("Up") { move(0, -1, in: proxy.size) }
+                                        Button("Down") { move(0, 1, in: proxy.size) }
+                                    }
                                 }
                             }
                             #if os(iOS)

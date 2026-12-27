@@ -80,6 +80,7 @@ def check_locations(locations, floors):
         require(item['id'] not in ids, 'duplicate camera id')
         ids.add(item['id'])
         require('floor' not in item or item['floor'] in floors, 'unknown camera floor')
+        require(item.get('navigation', 'orbit') in ('orbit', 'look'), 'invalid camera navigation')
         fov = item.get('verticalFOV', 60)
         require(type(fov) in (int, float) and 1 <= fov <= 170, 'invalid vertical field of view')
         for key in ('eye', 'target'):
