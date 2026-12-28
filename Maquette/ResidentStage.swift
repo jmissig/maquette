@@ -61,8 +61,8 @@ nonisolated final class ResidentStage {
     }
 
     // Use this frame's immutable presentation, not mutable graph state. Each
-    // independently fading group contributes one representative even in motion.
-    // Slot zero is ordinary scenery. Missing groups are fading or fully hidden.
+    // independently visible group contributes one representative even in motion.
+    // Slot zero is ordinary scenery. Missing groups are hidden.
     func activeSlots(_ entries: [SceneGraph.MeshEntry]) -> [Bool] {
         var active = Array(repeating: false, count: slotCount)
         active[0] = true

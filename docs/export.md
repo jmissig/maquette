@@ -184,7 +184,7 @@ Choose what remains on each Iso floor using [stage and object membership](packag
 Include the opening floor explicitly when using `visibleOn`. Give a rim
 explicit membership only to override its normal loading fallback. Use
 [Iso blocker groups](cutaway.md#optional-site-blockers) for trees and neighbors
-that should fade when they obscure rooms. Resolve indices after finalizing
+that should disappear when they obscure rooms. Resolve indices after finalizing
 the GLB node order.
 
 For Blender ground, set `maquette_visibleOn` to a JSON list encoded as a string.

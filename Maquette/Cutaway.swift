@@ -246,21 +246,6 @@ nonisolated struct Cutaway: Decodable {
 }
 
 extension Cutaway {
-    /// Progress is continuous across reversals. A full disappearance takes
-    /// 120 ms; restoring the wall takes 250 ms. Never restart from an endpoint.
-    nonisolated struct Fade {
-        var opacity: Float
-        var target: Float
-        mutating func advance(seconds: Float) {
-            let dt = max(0, seconds)
-            if target < opacity {
-                opacity = max(target, opacity - dt / 0.12)
-            } else {
-                opacity = min(target, opacity + dt / 0.25)
-            }
-        }
-    }
-
     nonisolated struct Binding {
         let group: String
         let low: Float?

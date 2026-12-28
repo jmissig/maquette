@@ -121,39 +121,27 @@ final class StageContents {
         current?.candidates[floor] ?? [:]
     }
 
-    // The same node owns picking and shadow casting in both paths. Switch
-    // material only at fade boundaries; intermediate steps edit parent opacity.
-    struct FadeProxy {
-        let node: SceneGraph.Node
-        let resident: ResidentSurface
-        let compact, full: MetalMesh
-        let mask: UInt
-
-        func transition(_ fading: Bool) {
-            node.categoryBitMask = fading ? .max : mask
-            node.renderingOrder = fading ? 0 : resident.stage.order
-            if fading {
-                node.content = .mesh(full, material: resident.material)
-            } else {
-                node.content = .mesh(compact, material: resident)
-            }
-        }
+    func setVisible(_ visible: Bool, group: String) {
+        guard let node = current?.movingParts[group], node.isVisible != visible else { return }
+        node.isVisible = visible
     }
 
-    func setOpacity(_ opacity: Float, group: String) {
-        guard let node = current?.movingParts[group] else { return }
-        let fading = opacity > 0 && opacity < 1
-        if fading != (node.opacity > 0 && node.opacity < 1) {
-            for proxy in current?.proxies[group] ?? [] { proxy.transition(fading) }
-        }
-        if node.opacity != opacity { node.opacity = opacity }
-        if node.isVisible != (opacity > 0) { node.isVisible = opacity > 0 }
-    }
-
-    func settle(_ lowered: Set<String>) {
+    func applyCut(_ lowered: Set<String>) {
         guard let current else { return }
-        for id in current.movingParts.keys { setOpacity(lowered.contains(id) ? 0 : 1, group: id) }
+        for (id, node) in current.movingParts {
+            let visible = !lowered.contains(id)
+            if node.isVisible != visible { node.isVisible = visible }
+        }
     }
+
+    #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
+    func matchesCut(_ lowered: Set<String>) -> Bool {
+        guard let current else { return true }
+        return current.movingParts.allSatisfy { id, node in
+            node.isVisible == !lowered.contains(id) && node.opacity == 1
+        }
+    }
+    #endif
 
     private var current: Snapshot?
     private var previous: Snapshot?
@@ -165,7 +153,6 @@ final class StageContents {
         let group = SceneGraph.Node()
         var movingParts: [String: SceneGraph.Node] = [:]
         var candidates: [String: [String: Cutaway.Blocker]] = [:]
-        var proxies: [String: [FadeProxy]] = [:]
         var expanded: [PBRModel.Primitive.Key: MetalMesh] = [:]
         var picking: [SceneGraph.Node.ID: Placement] = [:]
     }
@@ -227,7 +214,7 @@ final class StageContents {
             pose.worldMatrices[index].columns.3 += SIMD4(delta, 0)
         }
         var builder = PBRModelBuilder(device: original.instanceBuffer.device, restPose: pose)
-        var opaque: [(SceneGraph.Node, MetalMesh, PBRSceneMaterial, PBRModel.Primitive, Int)] = []
+        var opaque: [(SceneGraph.Node, MetalMesh, PBRSceneMaterial, Int)] = []
         for item in original.opaqueInstances + original.blendedInstances {
             guard let handle = handles[item.nodeIndex], let mesh = graphMeshes[item.primitive.key],
                   pose.isVisible(item.nodeIndex) else { continue }
@@ -286,7 +273,7 @@ final class StageContents {
             }
             // Keep the static batch intact across camera changes. The foot
             // of a wall is always present; only its complementary upper slice
-            // belongs to the same opacity parent as doors, glass and trim.
+            // belongs to the same visibility parent as doors, glass and trim.
             var owner = result.group
             if floor?.cutY != nil, cutaway != nil, let group = siteGroups[item.nodeIndex] {
                 let box = item.primitive.bounds.transformed(by: matrix)
@@ -367,7 +354,7 @@ final class StageContents {
                 }
             } else {
                 node.renderingOrder = order
-                opaque.append((node, mesh, material, item.primitive, item.nodeIndex))
+                opaque.append((node, mesh, material, item.nodeIndex))
                 builder.addInstance(item.primitive, material: finish, node: item.nodeIndex,
                                     instanceMatrix: item.instanceMatrix)
             }
@@ -398,18 +385,11 @@ final class StageContents {
             let model = unchanged ? original : try builder.build()
             let resident = ResidentStage(model: model, order: order, slots: slots)
             var represented = Set<Int>()
-            for (node, mesh, material, primitive, index) in opaque {
+            for (node, mesh, material, index) in opaque {
                 let slot = slots[index] ?? 0
                 if !represented.insert(slot).inserted { node.categoryBitMask = 2 }
                 let surface = ResidentSurface(stage: resident, slot: slot, material: material)
                 node.content = .mesh(mesh, material: surface)
-                if slot != 0, let group = siteGroups[index] {
-                    let full = result.expanded[primitive.key] ?? current?.expanded[primitive.key]
-                        ?? Self.graphMesh(primitive, full: true)
-                    result.expanded[primitive.key] = full
-                    result.proxies[group, default: []].append(
-                        FadeProxy(node: node, resident: surface, compact: mesh, full: full, mask: node.categoryBitMask))
-                }
             }
         }
         return result

@@ -682,8 +682,8 @@ enum ReviewFrame {
         let stages = scene.contents.values.filter { $0.info.isoBlockers != nil && $0.info.includes(floor) }
         guard !stages.isEmpty else { return }
         let lowered = scene.activeCut.loweredGroups
-        defer { for stage in stages { stage.settle(lowered) } }
-        for stage in stages { stage.settle([]) }
+        defer { for stage in stages { stage.applyCut(lowered) } }
+        for stage in stages { stage.applyCut([]) }
         let full = scene.graph.presentation().meshes
         for stage in stages {
             let candidates = stage.blockers(on: floor.id)
@@ -703,21 +703,21 @@ enum ReviewFrame {
             guard let sample = solids.first?.material as? ResidentSurface, sample.slot != 0 else {
                 throw PackageIssue("Missing resident scenery slot.")
             }
-            for alpha: Float in [0.5, 0.75, 0, 0.25, 1] {
-                stage.setOpacity(alpha, group: group)
+            for shown in [false, true, false, true] {
+                stage.setVisible(shown, group: group)
                 let meshes = scene.graph.presentation().meshes
                 let batch = meshes.filter { $0.renderingOrder == stage.order && $0.material is ResidentSurface }
                 let motion = batch.filter { $0.categoryBitMask & ResidentStage.motionMask != 0 }
                 let visible = meshes.filter { ids.contains($0.nodeID) }
                 let slots = sample.stage.activeSlots(batch)
-                guard slots == sample.stage.activeSlots(motion), slots[sample.slot] == (alpha == 1),
-                      batch.count == entries.count - (alpha == 1 ? 0 : solids.count),
-                      visible.count == (alpha == 0 ? 0 : ids.count),
-                      visible.allSatisfy({ $0.opacity == alpha && $0.castsShadow &&
-                          scene.placement(for: $0.nodeID) != nil && (alpha == 1 || $0.isTransparent) })
-                else { throw PackageIssue("Incorrect scenery handoff for \(stage.label) at \(alpha).") }
+                guard slots == sample.stage.activeSlots(motion), slots[sample.slot] == shown,
+                      batch.count == entries.count - (shown ? 0 : solids.count),
+                      visible.count == (shown ? ids.count : 0),
+                      visible.allSatisfy({ $0.opacity == 1 && $0.castsShadow &&
+                          scene.placement(for: $0.nodeID) != nil })
+                else { throw PackageIssue("Incorrect scenery handoff for \(stage.label) (visible: \(shown)).") }
             }
-            print("Checked resident, fade, reversal, hidden and restored", stage.label, ids.count, "parts")
+            print("Checked immediate hide and restore for", stage.label, ids.count, "parts")
         }
     }
 
@@ -731,6 +731,21 @@ enum ReviewFrame {
         session.selectFloor(floor)
         if let id = session.floorRequest { await session.fulfillFloorRequest(id) }
         guard scene.selectedFloor == floor else { throw PackageIssue("Floor load failed.") }
+        func checkVisibility() throws {
+            let lowered = scene.activeCut.loweredGroups
+            guard scene.contents.values.allSatisfy({ $0.matchesCut(lowered) }) else {
+                throw PackageIssue("Cutaway visibility did not change immediately.")
+            }
+        }
+        try checkVisibility()
+        if let other = scene.floors.first(where: { $0 != floor && $0.cutY != nil }) {
+            for target in [other, floor, other, floor] {
+                session.selectFloor(target)
+                guard scene.selectedFloor == target else { throw PackageIssue("Floor switch failed.") }
+                try checkVisibility()
+            }
+            print("Immediate floor switches passed:", floor.id, other.id)
+        }
         try checkScenery(scene, floor: floor)
         let center = room.outline.reduce(SIMD2<Float>.zero, +) / Float(room.outline.count)
         let point = SIMD3(center.x, (room.baseY ?? level.baseY) + level.lowHeight, center.y)
@@ -751,9 +766,10 @@ enum ReviewFrame {
                                                  depthUsage: Shadows.requiredDepthUsage)
             let base = output.deletingPathExtension()
             scene.framing = pose(0)
-            scene.settleCut()
+            try checkVisibility()
             let dt: Float = 1.0 / 30
-            var blended = 0
+            var previous = scene.activeCut.loweredGroups
+            var changes = 0
             let initialRoots = scene.contents.mapValues { $0.root.children.map(\.id) }
             // Cross a diagonal, reverse, then turn through a full revolution.
             for frame in 0..<210 {
@@ -766,15 +782,18 @@ enum ReviewFrame {
                 scene.cameraMoved()
                 scene.framing = pose(degrees * .pi / 180)
                 scene.demand.sceneView(updateAtTime: Float(frame) * dt, deltaTime: dt)
-                if scene.demand.advanceCut != nil { blended += 1 }
+                try checkVisibility()
+                let groups = scene.activeCut.loweredGroups
+                if groups != previous { changes += 1 }
+                previous = groups
                 guard scene.contents.mapValues({ $0.root.children.map(\.id) }) == initialRoots else {
                     throw PackageIssue("Stage changed during rotation.")
                 }
                 let path = base.appendingPathExtension(String(String(1000 + frame).suffix(3)) + ".png")
                 try autoreleasepool { try render(scene, to: path, using: renderer) }
-                if frame.isMultiple(of: 30) { print("Frame", frame, "transition frames", blended) }
+                if frame.isMultiple(of: 30) { print("Frame", frame, "visibility changes", changes) }
             }
-            guard blended > 0, scene.demand.advanceCut == nil else { throw PackageIssue("Fade did not run and settle.") }
+            guard changes > 0 else { throw PackageIssue("No visibility changes during rotation.") }
             return
         }
         for index in 0..<4 {
@@ -782,7 +801,7 @@ enum ReviewFrame {
             scene.reviewOrdinaryFloor = true
             scene.framing = camera
             scene.reviewOrdinaryFloor = false
-            scene.settleCut()
+            try checkVisibility()
             guard scene.activeCut.rooms.contains(room.id) else { throw PackageIssue("Room not centered.") }
             let cut = scene.activeCut
             print("Iso scenery hidden:", cut.scenery.sorted())
@@ -791,28 +810,21 @@ enum ReviewFrame {
             try render(scene, to: base.appendingPathExtension("\(index).png"))
             scene.reviewOrdinaryFloor = true
             if index == 0, !cut.loweredGroups.isEmpty {
-                // Stop the camera with the fade still in progress. Wall-clock
-                // settling must not outrun a delayed frame callback.
+                try checkVisibility()
                 scene.cameraMoved()
-                scene.demand.sceneView(updateAtTime: 0, deltaTime: 0.05)
-                try await Task.sleep(for: .milliseconds(320))
-                guard !scene.moving, scene.demand.advanceCut != nil,
-                      scene.graph.environment.ambientOcclusion == nil, scene.lightingFrame.shadows == nil,
+                guard scene.graph.environment.ambientOcclusion == nil,
                       scene.projection(for: camera, in: size).categoryBitMask == ResidentStage.motionMask
-                else { throw PackageIssue("Lighting restored during an active fade.") }
-                for tick in 1...6 where scene.demand.advanceCut != nil {
-                    scene.demand.sceneView(updateAtTime: Float(tick) * 0.05, deltaTime: 0.05)
-                }
-                guard scene.demand.advanceCut == nil, scene.graph.environment.ambientOcclusion != nil,
+                else { throw PackageIssue("Motion shading did not start.") }
+                try await Task.sleep(for: .milliseconds(320))
+                guard !scene.moving, scene.graph.environment.ambientOcclusion != nil,
                       scene.projection(for: camera, in: size).categoryBitMask == .max
-                else { throw PackageIssue("Lighting did not return after the last fade.") }
-                print("Fade outlasted camera motion; full shading restored.")
+                else { throw PackageIssue("Lighting did not return after camera motion.") }
             }
-            scene.settleCut()
+            try checkVisibility()
             guard scene.activeCut == .init() else { throw PackageIssue("Failed to restore walls.") }
             try render(scene, to: base.appendingPathExtension("\(index).ordinary.png"))
             scene.reviewOrdinaryFloor = false
-            scene.settleCut()
+            try checkVisibility()
             guard scene.activeCut == cut else { throw PackageIssue("Failed to restore cut.") }
         }
     }

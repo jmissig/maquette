@@ -9,7 +9,7 @@ Keep SceneSprockets and its physically based materials. **Use the graph to descr
 The main path now keeps imported geometry. A small graph proxy per placement supplies
 bounds, picking, statistics and shadow casters. Motion normally filters out all but one owner
 per resident order before expensive entry work; the framework still scans category
-bits. On a cut, each independently fading [site group](cutaway.md#optional-site-blockers)
+bits. On a cut, each independently visible [site group](cutaway.md#optional-site-blockers)
 that can reach a room also keeps one representative in the same draw. The renderer
 derives a dense slot mask from the immutable frame entries, not live graph nodes.
 Slot zero is always enabled. Missing representatives turn off their whole group

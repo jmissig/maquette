@@ -16,7 +16,7 @@ The floor picker follows the [document’s floor list](docs/package.md#floors-an
 
 **Saved cameras:** If the document includes locations, choose the camera icon at the end of the floor picker. The adjacent menu lists the document’s views in order. Choose a name to visit its perspective and floor, or choose it again to undo any orbit, pan or zoom. Selecting a floor restores your previous framing. The camera icon returns to the last location you chose, initially the first in the list. Reset Framing from a saved camera returns to the whole model in Iso.
 
-On a cut floor with [room metadata](docs/cutaway.md), Iso opens several rooms at once. Pan and zoom to frame the rooms you want to see. Shared partitions stay low. As you turn, upper walls fade away with their assigned windows and fittings, then fade back in more slowly. Switch to 2D or Perspective for the ordinary floor section. Untagged buildings are unchanged.
+On a cut floor with [room metadata](docs/cutaway.md), Iso opens several rooms at once. Pan and zoom to frame the rooms you want to see. Shared partitions stay low. As you turn, upper walls and their assigned windows and fittings hide or reappear together, without a fade. Switch to 2D or Perspective for the ordinary floor section. Untagged buildings are unchanged.
 
 In a [fixed-eye location](docs/package.md#saved-camera-locations), drag to look around from where you stand. Pinch or scroll to zoom the lens without moving. Camera Controls offers Look Around instead of Orbit. Untagged views still orbit.
 
@@ -26,7 +26,7 @@ Between exterior orbit cameras the view eases around the subject. Touch or click
 
 Open Lighting (cloud, sun or snowflake) in the toolbar. **Overcast** uses diffuse skylight and subtle shading where surfaces meet, with no direct sun or cast shadows. It shows summer geometry. **Summer** and **Winter** share a 5 AM–9 PM slider with clock noon at the center. Switch seasons at the same hour to compare shadows, without moving the camera or changing floors. The clock belongs to the model, not your device.
 
-While dragging the time slider, the clock follows your finger and each preview frame uses the latest time. Release to see full shading and shadows at that minute, once camera motion and cutaway fades have settled.
+While dragging the time slider, the clock follows your finger and each preview frame uses the latest time. Release to see full shading and shadows at that minute, once camera motion has settled.
 
 A [solar table and seasonal tags](docs/package.md#sun-and-seasons) make the comparison site-specific. Without a table, the viewer labels its example sun path as approximate. Untagged objects stay visible in both seasons; snow and leaf removal require authored geometry. This is a visual study, not a measure of indoor illuminance.
 
@@ -46,7 +46,7 @@ To orbit a room, pan it to the middle of the screen in Iso and choose Perspectiv
 
 Terrain appears first when present. Explore it while the exterior and building details load. A [site package](docs/export.md#assembled-site-comparisons) then adds neighboring buildings, distant terrain and vegetation without moving the camera. Zoom farther out on documents with surrounding terrain. Floor cuts and 2D drawings isolate the building. A failed later stage leaves the partial model available; Reload Model reopens the package from the beginning.
 
-During camera movement and cutaway fades, the viewer keeps the geometry, antialiasing and sunlight but skips the shadow caster pass, ambient occlusion and contact shadows. Full shading returns once the camera has been still for 240 ms and the last fade has finished.
+During camera movement, the viewer keeps the geometry, antialiasing and sunlight but skips the shadow caster pass, ambient occlusion and contact shadows. Full shading returns once the camera has been still for 240 ms.
 
 Select the ladybug (**Debug Statistics**, ⇧⌘D) in the toolbar to show or hide the readout, including in TestFlight. It starts off. The readout doesn't intercept gestures or send telemetry.
 

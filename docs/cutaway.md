@@ -72,7 +72,7 @@ one tree including trunk and leaves, or one neighboring building including
 its roof, trim and glazing. Use disjoint glTF mesh node indices resolved
 from the source registry for that export. Leave roads, terrain and snow out.
 Keep unrelated buildings separate. This does not change selection or layer IDs.
-The prefix `iso-site:` is reserved for the viewer's derived fade groups.
+The prefix `iso-site:` is reserved for the viewer's derived visibility groups.
 Earlier viewers ignore this optional field. The uncut view and other modes
 retain normal site visibility.
 
@@ -117,7 +117,7 @@ area overlaps enough visible floor. This is an estimate, not per-mesh depth
 testing. Independent room obstruction groups remain inactive. For explicit
 site blockers the viewer projects the group's visible world bounds above each
 target plane along the viewing ray. Overlap with the visible room polygon
-fades the group as a whole; a smaller release threshold limits flicker.
+hides the group as a whole; a smaller release threshold limits flicker.
 Loose bounds can clear a group before any solid face overlaps.
 
 Each site snapshot prefilters candidates for each floor. A 30° Iso ray reaches
@@ -125,19 +125,16 @@ at most √3 times the height above a room plane in horizontal distance. Reject
 groups below that plane or beyond that reach from every room's footprint bounds,
 with a small numerical margin. Reuse the lists while turning, panning and zooming.
 
-Visible opaque and masked parts stay batched. Only during a partial fade do the
-same picking and shadow nodes switch to full meshes in the transparent pass.
-Hidden groups have no draw entries. Authored glass stays in the sorted pass and
-inherits group opacity. No mesh conversion or stage rebuild runs on a fade tick.
+Visible opaque and masked scenery stays batched. Hide or show each group
+immediately, including its picking and shadow nodes. Hidden groups have no
+draw entries. Authored glass stays in the sorted pass. A camera turn changes
+only visibility, without converting meshes or rebuilding stages.
 
 On each floor the viewer prepares a permanent low wall and an upper section
 with its authored attachments. Closed wall sections get a top face using
 even-odd fill to preserve holes. Open or excessively complex sections may
-remain uncapped. One opacity per group fades out over 120 ms and back over
-250 ms at normal frame rates. Reversals continue from the current opacity.
-Keep preview shading until the final fade callback, even if the camera has
-already settled. Finishing a fade does not restart the camera timer.
-Reduce Motion keeps these fades. No attachment is inferred from a name or
+remain uncapped. The upper section switches instantly with its attachments.
+No attachment is inferred from a name or
 from its proximity to the wall.
 
 On Mac, use a Debug executable and a new output basename. For a room with its
@@ -148,13 +145,14 @@ ordinary controls at the same poses. The output folder must already exist.
 MAQUETTE_FLOOR=entry MAQUETTE_ROOM=study "$APP" --render-cutaways "$MODEL" "$work/study.png"
 ```
 
-For tagged site stages the check also exercises a fade, reversal, disappearance
-and return, comparing full and motion visibility, picking IDs and caster flags.
+When two cut floors are available the check switches between them repeatedly.
+For tagged site stages it also checks immediate disappearance and return,
+comparing full and motion visibility, picking IDs and caster flags.
 
 For a continuous sequence, add `MAQUETTE_MOVIE=1` and optionally
 `MAQUETTE_ZOOM=5`. This writes 210 numbered 960×540 PNGs at a simulated
 30 Hz. The path turns, reverses and completes a full rotation without
-resetting visibility. The capture checks stage identity and fade completion;
+resetting visibility. The capture checks stage identity and immediate visibility;
 it does not measure device frame pacing.
 
 ## Further viewer iteration (not part of authoring)

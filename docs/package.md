@@ -126,7 +126,7 @@ does not restore an otherwise excluded placement.
 ### Iso blockers
 
 On `plants` and `neighborhood`, `"isoBlockers": [[0, 2], [5]]` defines two
-groups that can fade independently when blocking rooms on an Iso cut.
+groups that can hide independently when blocking rooms on an Iso cut.
 The outer array and each group must be nonempty. Each member is a nonnegative
 integer mesh node index in the stage GLB, used only once across all its groups.
 A node may also have an object record. Groups neither require nor confer

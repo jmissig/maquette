@@ -137,9 +137,7 @@ import simd
         return projection
     }
 
-    // The camera timer can expire before a returning wall finishes fading.
-    // Keep one quality decision for culling, lighting and the shadow cache.
-    private var previewing: Bool { moving || previewingTime || !fades.isEmpty }
+    private var previewing: Bool { moving || previewingTime }
     var lightingFrame: StaticShadows.Frame { shadows.frame(graph: graph, moving: previewing || !hasDirectLight) }
     private(set) var moving = false
     private let shadows: StaticShadows
@@ -180,44 +178,19 @@ import simd
         }
     }
 
-    @ObservationIgnored private var fades: [String: Cutaway.Fade] = [:]
-
     private func refreshCutaway() {
         guard cutaway != nil, selectedFloor?.cutY != nil else { return }
         let next = decision(on: selectedFloor)
         guard next != activeCut else { return }
         let old = activeCut.loweredGroups, new = next.loweredGroups
         edits.cut = next
+        // If fades return, animate only this delta. Floor swaps and newly
+        // attached stages must start with the complete destination visibility.
+        guard old != new else { return }
         for key in old.symmetricDifference(new) {
-            let target: Float = new.contains(key) ? 0 : 1
-            fades[key] = .init(opacity: fades[key]?.opacity ?? (1 - target), target: target)
+            for stage in contents.values { stage.setVisible(!new.contains(key), group: key) }
         }
-        guard !fades.isEmpty, demand.advanceCut == nil else { return }
-        demand.advanceCut = { [weak self] dt in self?.advanceCut(by: dt) ?? false }
-        updateQuality()
-    }
-
-    @discardableResult
-    func advanceCut(by seconds: Float) -> Bool {
-        // A paused display link can report the entire idle interval on resume.
-        let dt = min(seconds, 1.0 / 20)
-        for (key, value) in fades {
-            var fade = value
-            fade.advance(seconds: dt)
-            for stage in contents.values { stage.setOpacity(fade.opacity, group: key) }
-            fades[key] = fade.opacity == fade.target ? nil : fade
-        }
-        if fades.isEmpty { updateQuality() }
-        return !fades.isEmpty
-    }
-
-    func settleCut() {
-        let wasFading = !fades.isEmpty
-        fades.removeAll()
-        demand.advanceCut = nil
-        let lowered = activeCut.loweredGroups
-        for stage in contents.values { stage.settle(lowered) }
-        if wasFading { updateQuality() } else { invalidate() }
+        demand.invalidate()
     }
 
     let floors: [Building.Floor]
@@ -314,7 +287,9 @@ import simd
         if !pending.isEmpty || floor != selectedFloor {
             collectBlockers(on: floor)
             edits.cut = decision(on: floor)
-            settleCut()
+            let lowered = activeCut.loweredGroups
+            for stage in contents.values { stage.applyCut(lowered) }
+            invalidate()
         }
     }
 
@@ -442,8 +417,7 @@ import simd
                 collectBlockers(on: selectedFloor)
                 refreshCutaway()
             }
-            storage.settle(activeCut.loweredGroups)
-            for (key, fade) in fades { storage.setOpacity(fade.opacity, group: key) }
+            storage.applyCut(activeCut.loweredGroups)
             node = storage.root
         } else {
             guard info.objects?.isEmpty != false, info.isoBlockers == nil else { throw PackageIssue("Object tags require a static stage.") }
