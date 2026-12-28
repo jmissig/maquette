@@ -63,19 +63,21 @@ nonisolated final class ResidentStage {
     // Use this frame's immutable presentation, not mutable graph state. Each
     // independently visible group contributes one representative even in motion.
     // Slot zero is ordinary scenery. Missing groups are hidden.
-    func activeSlots(_ entries: [SceneGraph.MeshEntry]) -> [Bool] {
+    func activeSlots(_ entries: [SceneGraph.MeshEntry], cut: CutMask? = nil) -> [Bool] {
         var active = Array(repeating: false, count: slotCount)
         active[0] = true
         if slotCount > 1 {
             for entry in entries where entry.categoryBitMask & Self.motionMask != 0 {
-                if let surface = entry.material as? ResidentSurface { active[surface.slot] = true }
+                if let surface = entry.material as? ResidentSurface, cut?.hidden.contains(entry.nodeID) != true {
+                    active[surface.slot] = true
+                }
             }
         }
         return active
     }
 
-    func draw(entries: [SceneGraph.MeshEntry], context: RenderContext, lighting: PBRMaterialRenderer) -> AnyElement {
-        let active = activeSlots(entries)
+    func draw(entries: [SceneGraph.MeshEntry], cut: CutMask?, context: RenderContext, lighting: PBRMaterialRenderer) -> AnyElement {
+        let active = activeSlots(entries, cut: cut)
         let eye = context.cameraMatrix.columns.3
         let origin = SIMD3(eye.x, eye.y, eye.z)
         var view = context.viewMatrix
@@ -119,17 +121,20 @@ nonisolated struct ResidentSurface: SceneMaterial, SamplesShadowsInShader,
 
 /// One opaque rendering order per resident stage; all nodes have the same light mask.
 /// SceneSprockets calls this for the main draw and any requested depth passes.
-nonisolated final class ResidentRenderer: MaterialRenderer, Equatable {
+nonisolated struct ResidentRenderer: MaterialRenderer, Equatable {
+    var cut: CutMask?
     private let lighting: PBRMaterialRenderer
     init(lighting: PBRMaterialRenderer) { self.lighting = lighting }
-    static func == (lhs: ResidentRenderer, rhs: ResidentRenderer) -> Bool { lhs === rhs }
+    static func == (lhs: ResidentRenderer, rhs: ResidentRenderer) -> Bool { lhs.lighting === rhs.lighting && lhs.cut === rhs.cut }
     var materialType: any SceneMaterial.Type { ResidentSurface.self }
 
     func makeElement(entries: [SceneGraph.MeshEntry], context: RenderContext) throws -> AnyElement {
         guard let surface = entries.first?.material as? ResidentSurface else {
             throw PackageIssue("Missing resident material.")
         }
-        return surface.stage.draw(entries: entries, context: context, lighting: lighting)
+        // Each slot has one motion representative, even when all slots
+        // are hidden. Keep the stage owner but omit hidden representatives.
+        return surface.stage.draw(entries: entries, cut: cut, context: context, lighting: lighting)
     }
 }
 

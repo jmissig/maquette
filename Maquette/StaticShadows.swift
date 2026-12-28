@@ -37,13 +37,19 @@ final class StaticShadows {
         Shadows(intensity: 0.88, color: [0.06, 0.09, 0.15], softness: 3)
     }
 
-    func frame(graph: SceneGraph, moving: Bool) -> Frame {
+    func frame(graph: SceneGraph, moving: Bool, cut: CutMask?) -> Frame {
         if revision != graph.revision {
             revision = graph.revision
             recording = nil
             current = nil
         }
-        if moving { return Frame(renderers: [pbr, resident], shadows: nil) }
+        if moving {
+            var surfaces = pbr
+            var solids = resident
+            surfaces.cut = cut
+            solids.cut = cut
+            return Frame(renderers: [surfaces, solids], shadows: nil)
+        }
         if let current, recording == nil { return current }
         if let recording, let saved = recording.completed.withLock({ $0 }),
            let replay = ShadowReplay(saved: saved) {

@@ -12,8 +12,26 @@ per resident order before expensive entry work; the framework still scans catego
 bits. On a cut, each independently visible [site group](cutaway.md#optional-site-blockers)
 that can reach a room also keeps one representative in the same draw. The renderer
 derives a dense slot mask from the immutable frame entries, not live graph nodes.
-Slot zero is always enabled. Missing representatives turn off their whole group
-in the existing per-node visibility mask for both motion and full-quality shading.
+Slot zero is always enabled. A missing or masked representative turns off
+its whole group in the existing per-node visibility mask.
+
+Iso cutaways publish an immutable set of hidden mesh IDs with the camera.
+The mask covers upper wall slices, attachments and site groups, never the
+permanent wall feet. A tap skips masked hits before testing the nearest remaining
+surface. During motion and in Overcast, the graph stays intact across cutaway
+changes. For clipped surfaces and glass, the draw thread packs each stable
+batch once per structure revision. Use the mask to rebuild only the instance
+list for changed batches, sharing the packed primitives. Preserve first-visible
+material order for coincident faces and exclude hidden glass before the depth
+sort. Cache at most one filtered list per batch. Unsupported
+materials keep the standard renderer with filtered entries.
+
+For stationary direct sunlight, restore graph visibility before requesting
+shadow casters. This also invalidates any shadow map recorded for a different
+cut. Returning to motion exposes all groups to the mask again. Structural
+edits (including floor, season and layout changes) rebuild the mask from
+the new snapshot's IDs.
+
 All eligible opaque/masked draws use the same stage renderer in live and offscreen
 views. Mixed stages build instance lists over existing buffers, not new vertex arrays.
 Glass stays in a single sorted graph pass. Untagged unsupported content (including

@@ -682,7 +682,7 @@ enum ReviewFrame {
         let stages = scene.contents.values.filter { $0.info.isoBlockers != nil && $0.info.includes(floor) }
         guard !stages.isEmpty else { return }
         let lowered = scene.activeCut.loweredGroups
-        defer { for stage in stages { stage.applyCut(lowered) } }
+        defer { for stage in stages { stage.applyCut(scene.cutMask == nil ? lowered : []) } }
         for stage in stages { stage.applyCut([]) }
         let full = scene.graph.presentation().meshes
         for stage in stages {
@@ -733,7 +733,7 @@ enum ReviewFrame {
         guard scene.selectedFloor == floor else { throw PackageIssue("Floor load failed.") }
         func checkVisibility() throws {
             let lowered = scene.activeCut.loweredGroups
-            guard scene.contents.values.allSatisfy({ $0.matchesCut(lowered) }) else {
+            guard scene.contents.values.allSatisfy({ $0.matchesCut(lowered, mask: scene.cutMask) }) else {
                 throw PackageIssue("Cutaway visibility did not change immediately.")
             }
         }
@@ -771,6 +771,8 @@ enum ReviewFrame {
             var previous = scene.activeCut.loweredGroups
             var changes = 0
             let initialRoots = scene.contents.mapValues { $0.root.children.map(\.id) }
+            scene.cameraMoved()
+            let revision = scene.graph.revision
             // Cross a diagonal, reverse, then turn through a full revolution.
             for frame in 0..<210 {
                 let degrees: Float
@@ -786,6 +788,9 @@ enum ReviewFrame {
                 let groups = scene.activeCut.loweredGroups
                 if groups != previous { changes += 1 }
                 previous = groups
+                guard scene.cutMask != nil, scene.graph.revision == revision else {
+                    throw PackageIssue("Cutaway rebuilt the scene during motion.")
+                }
                 guard scene.contents.mapValues({ $0.root.children.map(\.id) }) == initialRoots else {
                     throw PackageIssue("Stage changed during rotation.")
                 }
@@ -794,6 +799,28 @@ enum ReviewFrame {
                 if frame.isMultiple(of: 30) { print("Frame", frame, "visibility changes", changes) }
             }
             guard changes > 0 else { throw PackageIssue("No visibility changes during rotation.") }
+            try await Task.sleep(for: .milliseconds(320))
+            guard !scene.moving, scene.graph.revision == revision else {
+                throw PackageIssue("Overcast repacked the scene after motion.")
+            }
+            try checkVisibility()
+            scene.setSunlight(Sunlight(mode: .summer))
+            guard scene.cutMask == nil, scene.lightingFrame.shadows != nil else {
+                throw PackageIssue("Missing direct light or shadow casters.")
+            }
+            try checkVisibility()
+            scene.cameraMoved()
+            scene.framing = pose(.pi / 2)
+            guard scene.cutMask != nil, scene.lightingFrame.shadows == nil else {
+                throw PackageIssue("Direct light did not enter preview.")
+            }
+            try checkVisibility()
+            try await Task.sleep(for: .milliseconds(320))
+            guard !scene.moving, scene.cutMask == nil, scene.lightingFrame.shadows != nil else {
+                throw PackageIssue("Motion mask did not clear before shadows.")
+            }
+            try checkVisibility()
+            print("Stable graph through", changes, "cut changes; restored full-quality visibility.")
             return
         }
         for index in 0..<4 {

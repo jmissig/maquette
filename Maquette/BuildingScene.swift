@@ -67,7 +67,11 @@ import simd
 
     private func applySunlight() {
         let sample = sunlight.sample(solar)
-        hasDirectLight = sample.intensity > 0
+        let direct = sample.intensity > 0
+        if direct != hasDirectLight {
+            hasDirectLight = direct
+            if !moving, cutaway != nil { syncCut(on: selectedFloor) }
+        }
         // Exposure dims baked/unlit landscape paint as well. Compensate the
         // two physical light sources so each still follows its own curve.
         graph.environment.exposure = sample.sky
@@ -138,7 +142,9 @@ import simd
     }
 
     private var previewing: Bool { moving || previewingTime }
-    var lightingFrame: StaticShadows.Frame { shadows.frame(graph: graph, moving: previewing || !hasDirectLight) }
+    var lightingFrame: StaticShadows.Frame {
+        shadows.frame(graph: graph, moving: previewing || !hasDirectLight, cut: cutMask)
+    }
     private(set) var moving = false
     private let shadows: StaticShadows
     #if MAQUETTE_PROFILE
@@ -178,6 +184,29 @@ import simd
         }
     }
 
+    // Publish a value snapshot with the camera. In-flight frames must never
+    // consult mutable graph nodes or the next frame's visibility.
+    private(set) var cutMask: CutMask?
+
+    private func publishCut(on floor: Building.Floor?) {
+        let lowered = activeCut.loweredGroups
+        // Only a stationary direct-light frame needs graph-level shadow
+        // casters. Overcast keeps the same model even between gestures.
+        if moving || !hasDirectLight, floor?.cutY != nil, cutaway != nil {
+            var hidden = Set<SceneGraph.Node.ID>()
+            for stage in contents.values { stage.collectHidden(lowered, into: &hidden) }
+            cutMask = CutMask(hidden: hidden)
+        } else {
+            cutMask = nil
+        }
+    }
+
+    private func syncCut(on floor: Building.Floor?) {
+        publishCut(on: floor)
+        let lowered = cutMask == nil ? activeCut.loweredGroups : []
+        for stage in contents.values { stage.applyCut(lowered) }
+    }
+
     private func refreshCutaway() {
         guard cutaway != nil, selectedFloor?.cutY != nil else { return }
         let next = decision(on: selectedFloor)
@@ -187,8 +216,12 @@ import simd
         // If fades return, animate only this delta. Floor swaps and newly
         // attached stages must start with the complete destination visibility.
         guard old != new else { return }
-        for key in old.symmetricDifference(new) {
-            for stage in contents.values { stage.setVisible(!new.contains(key), group: key) }
+        if cutMask != nil {
+            publishCut(on: selectedFloor)
+        } else {
+            for key in old.symmetricDifference(new) {
+                for stage in contents.values { stage.setVisible(!new.contains(key), group: key) }
+            }
         }
         demand.invalidate()
     }
@@ -257,7 +290,9 @@ import simd
             SceneGraph.unprojectPoint([Float(point.x), Float(point.y), depth], viewSize: viewport,
                                       cameraMatrix: camera, projectionMatrix: projection)
         }
-        guard let hit = graph.hitTest(segmentFrom: world(0), to: world(1)).first,
+        guard let hit = graph.hitTest(segmentFrom: world(0), to: world(1)).first(where: {
+            cutMask?.hidden.contains($0.node.id) != true
+        }),
               let part = placement(for: hit.node.id)?.object?.id,
               let choice = choices.first(where: { $0.hits.contains(part) }),
               let option = choice.nextOption(after: selectedOptions[choice.id] ?? choice.default)
@@ -287,8 +322,7 @@ import simd
         if !pending.isEmpty || floor != selectedFloor {
             collectBlockers(on: floor)
             edits.cut = decision(on: floor)
-            let lowered = activeCut.loweredGroups
-            for stage in contents.values { stage.applyCut(lowered) }
+            syncCut(on: floor)
             invalidate()
         }
     }
@@ -361,14 +395,18 @@ import simd
         deadline = .now + .milliseconds(240)
         guard restoreLighting == nil else { return }
         moving = true
+        if hasDirectLight, cutaway != nil, selectedFloor?.cutY != nil { syncCut(on: selectedFloor) }
         updateQuality()
         restoreLighting = Task { [weak self] in
             while let wake = self?.deadline, wake > .now {
                 do { try await Task.sleep(until: wake, clock: .continuous) } catch { return }
             }
-            self?.restoreLighting = nil
-            self?.moving = false
-            self?.updateQuality()
+            guard let self else { return }
+            self.restoreLighting = nil
+            self.moving = false
+            // Restore exact graph membership once for shadows and full shading.
+            if self.hasDirectLight, self.cutMask != nil { self.syncCut(on: self.selectedFloor) }
+            self.updateQuality()
         }
     }
 
@@ -417,7 +455,7 @@ import simd
                 collectBlockers(on: selectedFloor)
                 refreshCutaway()
             }
-            storage.applyCut(activeCut.loweredGroups)
+            syncCut(on: selectedFloor)
             node = storage.root
         } else {
             guard info.objects?.isEmpty != false, info.isoBlockers == nil else { throw PackageIssue("Object tags require a static stage.") }

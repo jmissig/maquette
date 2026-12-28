@@ -152,8 +152,10 @@ comparing full and motion visibility, picking IDs and caster flags.
 For a continuous sequence, add `MAQUETTE_MOVIE=1` and optionally
 `MAQUETTE_ZOOM=5`. This writes 210 numbered 960×540 PNGs at a simulated
 30 Hz. The path turns, reverses and completes a full rotation without
-resetting visibility. The capture checks stage identity and immediate visibility;
-it does not measure device frame pacing.
+resetting visibility. The capture checks that motion does not change the
+graph revision, that the mask matches the cut on every frame, and that
+settling in direct sunlight restores the correct shadow casters. It does
+not measure device frame pacing.
 
 ## Further viewer iteration (not part of authoring)
 

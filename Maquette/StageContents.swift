@@ -126,6 +126,16 @@ final class StageContents {
         node.isVisible = visible
     }
 
+    // A group directly owns the mesh nodes for the upper slice, fittings
+    // and/or scenery. Never include the permanent wall foot in this mask.
+    func collectHidden(_ lowered: Set<String>, into hidden: inout Set<SceneGraph.Node.ID>) {
+        guard let current else { return }
+        for key in lowered {
+            guard let group = current.movingParts[key] else { continue }
+            for child in group.children { hidden.insert(child.id) }
+        }
+    }
+
     func applyCut(_ lowered: Set<String>) {
         guard let current else { return }
         for (id, node) in current.movingParts {
@@ -135,10 +145,13 @@ final class StageContents {
     }
 
     #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
-    func matchesCut(_ lowered: Set<String>) -> Bool {
+    func matchesCut(_ lowered: Set<String>, mask: CutMask?) -> Bool {
         guard let current else { return true }
         return current.movingParts.allSatisfy { id, node in
-            node.isVisible == !lowered.contains(id) && node.opacity == 1
+            let visible = !lowered.contains(id)
+            guard node.opacity == 1 else { return false }
+            guard let mask else { return node.isVisible == visible }
+            return node.isVisible && node.children.allSatisfy { mask.hidden.contains($0.id) != visible }
         }
     }
     #endif
