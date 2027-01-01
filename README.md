@@ -42,6 +42,14 @@ To orbit a room, pan it to the middle of the screen in Iso and choose Perspectiv
 - **Mac:** drag to pan in Iso and 2D or orbit in Perspective. Use a trackpad rotation gesture in Iso to turn the model. Scroll with two fingers or Shift-drag to pan. Pinch, use a mouse wheel or Option-scroll to zoom at the pointer.
 - **Toolbar:** Camera Controls offers Zoom In (⌘=), Zoom Out (⌘−), stepwise turns and movement. The zoom commands work around the center. Reset Framing (⌘0) restores the initial Iso angle and position.
 
+## Floor trace (0.9.4 diagnostic)
+
+Open the waveform menu and choose **Start Floor Trace**. Reproduce the floor changes in Iso. The cyan digits mark the selected floor in document order (01 is the first entry); the white digits are the last four digits of the Metal frame number. Both are drawn into the model image. They mark the scene state used to prepare that frame, not a measurement of the geometry in each pixel.
+
+Wait a second after the last switch, then choose **Stop and Save Trace…** in the recording menu. Save the JSON alongside the model, not inside it. Cancelled the picker? Use **Save Last Trace Again…** before closing the model. No model content or paths are collected; nothing is uploaded automatically.
+
+The trace stores up to 24,000 events in memory. Times are seconds from trace start, except for GPU durations. A presentation callback without `presentedSeconds` means the OS gave no display timestamp. Callback order alone does not establish display order. A paired screen recording can help identify a previously displayed frame.
+
 ## Loading and performance
 
 Terrain appears first when present. Explore it while the exterior and building details load. A [site package](docs/export.md#assembled-site-comparisons) then adds neighboring buildings, distant terrain and vegetation without moving the camera. Zoom farther out on documents with surrounding terrain. Floor cuts and 2D drawings isolate the building. A failed later stage leaves the partial model available; Reload Model reopens the package from the beginning.

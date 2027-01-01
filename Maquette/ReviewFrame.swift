@@ -197,6 +197,36 @@ enum ReviewFrame {
             scene.setSunlight(Sunlight(mode: .summer))
         }
         var initial = try await settled(after: 0)
+        if CommandLine.arguments.last == "trace" {
+            guard let roof = scene.floors.first, let cut = scene.floors.last, cut != roof else {
+                throw PackageIssue("Trace check requires two or more floors.")
+            }
+            try session.startTrace()
+            initial = try await settled(after: initial)
+            for next in [cut, roof] {
+                session.selectFloor(next)
+                for _ in 0..<500 where session.floorRequest != nil {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                initial = try await settled(after: initial)
+                guard scene.selectedFloor == next else { throw PackageIssue("Wrong floor after selection.") }
+            }
+            guard let report = session.stopTrace() else { throw PackageIssue("No floor trace.") }
+            _ = try await settled(after: initial)
+            let data = try JSONEncoder().encode(report)
+            let decoded = try JSONDecoder().decode(FloorLog.Report.self, from: data)
+            let events = decoded.events
+            let frames = events.filter { $0.kind == "submit" }
+            print("Floor trace:", String(decoding: data, as: UTF8.self))
+            guard decoded.dropped == 0, events.first?.kind == "start", events.last?.kind == "stop",
+                  events.filter({ $0.kind == "request" }).compactMap(\.floor) == [scene.floors.count, 1],
+                  events.filter({ $0.kind == "apply" }).compactMap(\.floor) == [scene.floors.count, 1],
+                  frames.contains(where: { $0.floor == scene.floors.count }), frames.last?.floor == 1,
+                  Set(frames.compactMap(\.frame)).count == frames.count,
+                  Set(events.filter { $0.kind == "complete" }.compactMap(\.frame)) == Set(frames.compactMap(\.frame)),
+                  session.floorTrace == nil else { throw PackageIssue("Incomplete trace.") }
+            return
+        }
         if scene.choices.contains(where: { $0.id == "bedroom.layout" }) {
             func surface(in view: NSView) -> CameraInput.Surface? {
                 if let input = view as? CameraInput.Surface { return input }

@@ -101,8 +101,25 @@ private extension OrbitCamera {
         scene.demand.invalidate()
     }
 
+    private(set) var floorTrace: FloorTrace?
+
+    func startTrace() throws {
+        guard let scene else { return }
+        floorTrace = try FloorTrace(scene: scene)
+        scene.demand.invalidate()
+    }
+
+    func stopTrace() -> FloorLog.Report? {
+        guard let trace = floorTrace else { return nil }
+        if let scene { trace.mark("stop", scene: scene) }
+        floorTrace = nil
+        scene?.demand.invalidate()
+        return trace.log.snapshot()
+    }
+
     func selectFloor(_ floor: Building.Floor) {
         guard let scene, scene.floors.contains(floor) else { return }
+        floorTrace?.mark("request", scene: scene, requested: floor)
         stopFlight()
         if let previousCamera { scene.framing = previousCamera }
         previousCamera = nil
@@ -141,6 +158,7 @@ private extension OrbitCamera {
         pendingFloor = nil
         floorRequest = nil
         scene.selectFloor(floor)
+        floorTrace?.mark(scene.sectionError == nil ? "apply" : "sectionError", scene: scene)
         failedFloor = scene.sectionError == nil ? nil : floor
         floorFailure = scene.sectionError
     }

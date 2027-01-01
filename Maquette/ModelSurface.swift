@@ -38,6 +38,9 @@ struct ModelSurface: View {
                     .sceneCamera(matrix: .constant(inputs.camera),
                                  override: scene.projection(for: scene.framing, in: proxy.size))
                     .sceneDelegate(scene.demand)
+                    .sceneDecorations(id: session.floorTrace.map { ObjectIdentifier($0.log) }) { [trace = session.floorTrace] context, size in
+                        trace?.stamp(scene: scene, context: context, size: size)
+                    }
                     .sceneShadows(lighting.shadows)
                     .sceneAntialiasing(sampleCount: scene.sampleCount)
                     .onSceneFrameTimingChange(id: showDebug) { timing in
@@ -91,6 +94,7 @@ struct ModelSurface: View {
                     #endif
                     .toolbar {
                         ToolbarItemGroup {
+                            FloorTraceMenu(session: session)
                             LightingControls(sunlight: Binding(
                                 get: { scene.sunlight },
                                 set: { scene.setSunlight($0) }
