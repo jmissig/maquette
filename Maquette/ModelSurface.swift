@@ -17,6 +17,8 @@ struct ModelSurface: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var phase
     @State private var meter = FrameMeter()
+    @FocusState private var cameraFocused: Bool
+    @Environment(\.appearsActive) private var windowActive
 
     private struct Inputs: Equatable {
         let revision: UInt64
@@ -73,6 +75,7 @@ struct ModelSurface: View {
                     .onChange(of: phase) {
                         if phase != .active {
                             session.stopFlight()
+                            session.stopWalking()
                             scene.editTime(false)
                         }
                     }
@@ -138,6 +141,26 @@ struct ModelSurface: View {
                         }
                     }
             }
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($cameraFocused)
+        .onChange(of: scene.framing.mode, initial: true) {
+            if scene.framing.mode == .perspective { cameraFocused = true }
+        }
+        .onChange(of: cameraFocused) { if !cameraFocused { session.stopWalking() } }
+        .onChange(of: windowActive) { if !windowActive { session.stopWalking() } }
+        .onDisappear { session.stopWalking() }
+        .onKeyPress(phases: .all) { press in
+            let key = press.key.character.lowercased()
+            guard scene.framing.mode == .perspective, key.count == 1, let letter = key.first,
+                  "wasd".contains(letter) else { return .ignored }
+            // Always accept releases, even if a modifier changed while the key was down.
+            if press.phase != .up, !press.modifiers.isDisjoint(with: [.command, .control, .option]) {
+                return .ignored
+            }
+            if press.phase != .repeat { session.movementKey(letter, down: press.phase == .down) }
+            return .handled
         }
         #if os(iOS)
         // Measure the camera and gesture surface in the same full-size canvas.

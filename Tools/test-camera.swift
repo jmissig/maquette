@@ -42,6 +42,35 @@ struct CameraChecks {
         print("3 m Iso and 2D zoom limits, rotation, restore, pinch anchor and Perspective passed")
     }
 
+    static func checkWalking(_ initial: OrbitCamera, in size: CGSize) {
+        for mode in [CameraMode.iso, .elevation(.front), .gyro] {
+            var camera = initial
+            camera.mode = mode
+            let pose = camera.savedPose
+            camera.walk([0, 1], metres: 1)
+            precondition(camera.savedPose == pose)
+        }
+        for look in [false, true] {
+            var camera = initial
+            camera.visit(eye: [0, 2, 8], target: [0, 2, 0], verticalFOV: 60, lookInPlace: look)
+            let start = camera
+            camera.orbit(yawBy: .pi / 2, tiltBy: 0.7)
+            camera.magnify(2, in: size)
+            let before = camera.viewMatrix(in: size)
+            camera.walk([1, 1], metres: 2)
+            let after = camera.viewMatrix(in: size)
+            let diagonal = SIMD4<Float>(-1, 0, -1, 0) * sqrt(2)
+            precondition(simd_distance(after.columns.3 - before.columns.3, diagonal) < 0.0001)
+            precondition(after.columns.2 == before.columns.2 && camera.zoom == 2)
+            var restored = start
+            restored.restore(camera.savedPose)
+            precondition(simd_almost_equal_elements(restored.viewMatrix(in: size), after, 0.0001))
+            camera.walk([-1, -1], metres: 2)
+            precondition(simd_almost_equal_elements(camera.viewMatrix(in: size), before, 0.0001))
+        }
+        print("Perspective walking, heading, level diagonals, look and restore passed")
+    }
+
     static func checkLook(_ initial: OrbitCamera, in size: CGSize) {
         let eye = SIMD3<Float>(2, 1.6, 8), aim = SIMD3<Float>(2, 1.6, 0)
         var room = initial
@@ -115,6 +144,7 @@ struct CameraChecks {
         let wide = CGSize(width: 800, height: 400)
         let tall = CGSize(width: 400, height: 800)
         checkDetailLimit()
+        checkWalking(initial, in: wide)
         checkLook(initial, in: wide)
         checkLook(initial, in: tall)
         checkFlight(initial, in: wide)

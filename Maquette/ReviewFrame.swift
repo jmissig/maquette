@@ -160,9 +160,50 @@ enum ReviewFrame {
         precondition(demand.settled)
     }
 
+    private static func checkKeyboard(_ window: NSWindow, scene: BuildingScene, session: ModelSession) async throws {
+        func send(_ type: NSEvent.EventType, _ letter: String, _ code: UInt16) throws {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: letter, charactersIgnoringModifiers: letter, isARepeat: false,
+                keyCode: code) else { throw PackageIssue("Could not create key event.") }
+            window.sendEvent(event)
+        }
+        session.changeMode(.perspective)
+        try await Task.sleep(for: .milliseconds(250))
+        let start = scene.framing.target
+        let axes = scene.framing.matrix.columns
+        try send(.keyDown, "w", 13)
+        try await Task.sleep(for: .milliseconds(300))
+        let forward = scene.framing.target - start
+        guard simd_length(forward) > 0.01, abs(forward.y) < 0.0001,
+              simd_dot(SIMD4(forward, 0), axes.2) < 0 else {
+            throw PackageIssue("W did not move the viewer forward.")
+        }
+        try send(.keyDown, "d", 2)
+        try send(.keyUp, "w", 13)
+        let turn = scene.framing.target
+        try await Task.sleep(for: .milliseconds(200))
+        try send(.keyUp, "d", 2)
+        let end = scene.framing.target
+        try await Task.sleep(for: .milliseconds(150))
+        guard simd_dot(SIMD4(end - turn, 0), axes.0) > 0.01,
+              scene.framing.target == end, scene.demand.walk == nil else {
+            throw PackageIssue("Strafe or key release failed.")
+        }
+        try send(.keyDown, "s", 1)
+        guard scene.demand.walk != nil else { throw PackageIssue("S did not start walking.") }
+        session.changeMode(.iso)
+        try send(.keyUp, "s", 1)
+        try send(.keyDown, "a", 0)
+        guard scene.demand.walk == nil else { throw PackageIssue("Walking continued in Iso.") }
+        try send(.keyUp, "a", 0)
+        print("Live Perspective keyboard movement, release and Iso stop passed.")
+    }
+
     private static func checkWindow(_ scene: BuildingScene, session: ModelSession) async throws {
+        let keyboard = CommandLine.arguments.last == "keyboard"
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 440),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+                              styleMask: keyboard ? [.titled] : [.borderless], backing: .buffered, defer: false)
         let surface = ModelSurface(scene: scene, session: session, showDebug: true)
             .environment(\.scenePhase, .active)
         window.appearance = NSAppearance(named: .aqua)
@@ -197,6 +238,11 @@ enum ReviewFrame {
             scene.setSunlight(Sunlight(mode: .summer))
         }
         var initial = try await settled(after: 0)
+        if keyboard {
+            window.makeKeyAndOrderFront(nil)
+            try await checkKeyboard(window, scene: scene, session: session)
+            return
+        }
         if scene.choices.contains(where: { $0.id == "bedroom.layout" }) {
             func surface(in view: NSView) -> CameraInput.Surface? {
                 if let input = view as? CameraInput.Surface { return input }
@@ -484,7 +530,23 @@ enum ReviewFrame {
             checkSkin(inside: floor != roof)
             precondition(scene.contents["exterior"]?.picking.keys == outside)
         }
-        print("Early selection, retry, cancellation, camera, skin picking and reuse passed.")
+        session.selectFloor(lower)
+        session.changeMode(.perspective)
+        precondition(scene.framing.mode == .perspective && scene.framing.matrix == camera)
+        precondition(scene.selectedFloor == roof && session.displayedFloor == roof)
+        checkSkin(inside: false)
+        session.selectFloor(upper)
+        session.changeMode(.elevation(.front))
+        session.changeMode(.perspective)
+        precondition(scene.selectedFloor == upper)
+
+        let loading = ModelSession(url)
+        try await loading.prepare()
+        loading.selectFloor(upper)
+        precondition(loading.floorRequest != nil && loading.displayedFloor == upper)
+        loading.changeMode(.perspective)
+        precondition(loading.displayedFloor == roof && loading.floorRequest == nil)
+        print("Early selection, retry, cancellation, camera, skin picking, reuse and Iso roof restoration passed.")
     }
 
     private static func checkResume(_ url: URL, output: URL) async throws {

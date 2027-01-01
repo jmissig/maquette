@@ -217,8 +217,7 @@ nonisolated struct OrbitCamera {
         // from the saved depths so later stages don't apply the shift twice.
         distance = pose.distance
         isoDepth = pose.isoDepth
-        let delta = pose.target - target
-        offset += delta
+        translate(by: pose.target - target)
     }
 
     var isAtOpening: Bool { mode == .iso && yaw == 0 && offset == .zero && zoom == 1 }
@@ -296,6 +295,21 @@ nonisolated struct OrbitCamera {
             // Preserve the authored reference camera for export comparisons.
             tilt = min(.pi / 2 - elevation, max(min(0, .pi / 36 - elevation), tilt + pitch))
         }
+    }
+
+    private mutating func translate(by delta: SIMD3<Float>) {
+        offset += delta
+        // A look camera still turns in place, now at the translated station.
+        if let fixedEye { self.fixedEye = fixedEye + delta }
+    }
+
+    /// Camera-relative right and forward on the ground plane, independent of pitch and zoom.
+    mutating func walk(_ direction: SIMD2<Float>, metres: Float) {
+        guard mode == .perspective, direction != .zero, metres.isFinite, metres > 0 else { return }
+        let step = simd_normalize(direction) * metres
+        let right = matrix.columns.0.xyz
+        let forward = simd_cross(SIMD3<Float>(0, 1, 0), right)
+        translate(by: right * step.x + forward * step.y)
     }
 
     mutating func drag(_ delta: CGSize, in size: CGSize) {

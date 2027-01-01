@@ -70,7 +70,7 @@ Work in order within each dependency chain. Each **Review** calls for human revi
 Can start after §4; complete indoor checks after §5.
 
 - [ ] Verify relative Core Motion indoors and out, including rotation/resume. Add roll stabilization and explicit recentering. Preserve the prior mode on denial, cancellation or unsupported devices. This is not AR.
-- [ ] Add heading-relative WASD and Game Controller sticks for movement and look/orbit, walk/flight toggle and trigger altitude. Normalize diagonals, apply dead zones, stop on disconnect/focus loss/location change and respect terrain limits.
+- [ ] Add Game Controller sticks for movement and look/orbit, walk/flight toggle and trigger altitude. Normalize diagonals, apply dead zones and stop on disconnect/focus loss/location change. Apply terrain limits to controller and WASD movement.
 - [ ] **Review on hardware:** test both landscape orientations, motion comfort, controller directions, precision stops and returning to touch. Verify Mac keyboard, mouse and trackpad alongside iPad touch.
 
 ## 8. Close the parity gaps and repeat the export

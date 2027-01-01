@@ -77,9 +77,38 @@ private extension OrbitCamera {
         scene?.demand.advanceCamera = nil
     }
 
+    @ObservationIgnored private var movementKeys: Set<Character> = []
+
+    func stopWalking() {
+        movementKeys.removeAll()
+        scene?.demand.walk = nil
+    }
+
+    func movementKey(_ key: Character, down: Bool) {
+        guard let scene, scene.framing.mode == .perspective else { return }
+        if down {
+            stopFlight()
+            movementKeys.insert(key)
+        } else {
+            movementKeys.remove(key)
+        }
+        func held(_ key: Character) -> Float { movementKeys.contains(key) ? 1 : 0 }
+        let direction = SIMD2(held("d") - held("a"), held("w") - held("s"))
+        guard direction != .zero else {
+            scene.demand.walk = nil
+            return
+        }
+        // Follow the live heading while dragging. Bound the first frame after an idle display.
+        scene.demand.walk = { [weak scene] delta in
+            scene?.framing.walk(direction, metres: 2 * min(delta, 0.05))
+        }
+        scene.demand.invalidate()
+    }
+
     func selectLocation(_ next: Building.Location, reduceMotion: Bool = false) {
         guard let scene, let floor = scene.floors.first(where: { $0.id == next.floor }) ?? scene.floors.first else { return }
         stopFlight()
+        stopWalking()
         let fly = !reduceMotion && location != nil && displayedFloor?.cutY == nil && floor.cutY == nil
         if location == nil { previousCamera = scene.framing }
         location = next
@@ -104,6 +133,7 @@ private extension OrbitCamera {
     func selectFloor(_ floor: Building.Floor) {
         guard let scene, scene.floors.contains(floor) else { return }
         stopFlight()
+        stopWalking()
         if let previousCamera { scene.framing = previousCamera }
         previousCamera = nil
         location = nil
@@ -112,11 +142,16 @@ private extension OrbitCamera {
 
     func changeMode(_ mode: CameraMode) {
         stopFlight()
+        stopWalking()
+        if scene?.framing.mode == .iso, mode == .perspective, let roof = scene?.floors.first {
+            requestFloor(roof)
+        }
         if !mode.hasDepth, location != nil, let displayedFloor { selectFloor(displayedFloor) }
         scene?.framing.mode = mode
     }
 
     func resetFraming() {
+        stopWalking()
         guard let scene else { return }
         if location != nil, let floor = scene.floors.first { selectFloor(floor) }
         scene.framing = scene.initialCamera
