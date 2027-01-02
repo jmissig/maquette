@@ -43,6 +43,7 @@ struct ModelSurface: View {
                     .sceneShadows(lighting.shadows)
                     .sceneAntialiasing(sampleCount: scene.sampleCount)
                     .onSceneFrameTimingChange(id: showDebug) { timing in
+                        session.firstFrame()
                         #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
                         scene.demand.frames += 1
                         #endif

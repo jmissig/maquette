@@ -586,11 +586,49 @@ enum ReviewFrame {
         print("Restored camera, pending floor, sunlight, controls and unchanged revision passed.")
     }
 
+    // Exercise actual view-owned loading, not the offscreen renderer.
+    private static func checkLoading(_ url: URL, expectsPreview: Bool) async throws {
+        let session = ModelSession(url)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 480),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: ContentView(reviewing: session).environment(\.scenePhase, .active))
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        var sawPreview = false, last = 0.0, changes = 0
+        let deadline = ContinuousClock.now + .seconds(90)
+        while ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(16))
+            if let error = session.failure { throw PackageIssue(error) }
+            if let image = session.preview {
+                guard max(image.width, image.height) <= 1600 else { throw PackageIssue("Oversized preview.") }
+                sawPreview = true
+            }
+            if let fraction = session.openingProgress?.fraction {
+                guard (last...1).contains(fraction) else { throw PackageIssue("Invalid loading progress.") }
+                if fraction > last { changes += 1 }
+                last = fraction
+            }
+            if session.totalTime != nil, let scene = session.scene, scene.demand.frames > 0,
+               session.preview == nil, session.status == nil, session.openingProgress == nil {
+                guard expectsPreview == sawPreview, !expectsPreview || changes > 0 else {
+                    throw PackageIssue("Missing progress or unexpected preview.")
+                }
+                print("Opening preview:", sawPreview, "progress updates:", changes, "live frames:", scene.demand.frames)
+                return
+            }
+        }
+        throw PackageIssue("No live model after opening.")
+    }
+
     static func runIfRequested() {
         let args = CommandLine.arguments
-        guard args.count == 4, ["--check-choices", "--render-cutaways", "--render-background", "--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-resume", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
+        guard args.count == 4, ["--check-loading", "--check-choices", "--render-cutaways", "--render-background", "--render-lighting", "--check-floors", "--check-shadows", "--check-interior", "--check-window", "--check-resume", "--check-reopen", "--check-room", "--render-site", "--render-views", "--profile-model", "--render-model", "--render-orbit", "--render-stages"].contains(args[1]) else { return }
         Task { @MainActor in
             do {
+                if args[1] == "--check-loading" {
+                    try await checkLoading(URL(fileURLWithPath: args[2]), expectsPreview: args[3] == "preview")
+                    exit(0)
+                }
                 if args[1] == "--check-floors" {
                     try await checkFloors(URL(fileURLWithPath: args[2]))
                     exit(0)

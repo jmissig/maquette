@@ -1,10 +1,39 @@
 import Foundation
 import Observation
+import CoreGraphics
 
 private extension OrbitCamera {
     mutating func visit(_ location: Building.Location) {
         visit(eye: location.eye, target: location.target, verticalFOV: location.verticalFOV ?? 60,
               lookInPlace: location.navigation == .look, span: location.span)
+    }
+}
+
+/// Work units: read, verify/parse GLB, decode, then prepare and attach.
+/// Weight by uncompressed geometry size, not time or cloud transfer bytes.
+@Observable final class GeometryProgress {
+    private let total: Double
+    private var completed = 0.0
+    private(set) var fraction = 0.0
+
+    init(_ stages: [Building.Stage]) {
+        total = max(1, stages.reduce(0.0) { $0 + Double($1.byteCount) })
+    }
+
+    func reporter(for stage: Building.Stage) -> @Sendable (Double) -> Void {
+        let start = completed, size = Double(stage.byteCount)
+        return { [weak self] part in
+            Task { @MainActor in
+                guard let self else { return }
+                // GPU access may retry, and a report can arrive after attachment.
+                self.fraction = max(self.fraction, (start + size * part) / self.total)
+            }
+        }
+    }
+
+    func attached(_ stage: Building.Stage) {
+        completed += Double(stage.byteCount)
+        fraction = min(1, completed / total)
     }
 }
 
@@ -46,6 +75,14 @@ private extension OrbitCamera {
     }
 
     private(set) var scene: BuildingScene?
+    private(set) var preview: CGImage?
+    private(set) var openingProgress: GeometryProgress?
+    private(set) var floorProgress: GeometryProgress?
+
+    func firstFrame() {
+        if preview != nil { preview = nil }
+    }
+
     private(set) var status: LocalizedStringResource? = "Opening model…"
     private(set) var failure: String?
     private(set) var groundTime: Duration?
@@ -219,6 +256,9 @@ private extension OrbitCamera {
                 waiters[token] = continuation
                 guard interiorLoad == nil else { return }
                 requestID = token
+                let progress = GeometryProgress([stage])
+                floorProgress = progress
+                let report = progress.reporter(for: stage)
                 interiorLoad = Task { [url] in
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -229,10 +269,13 @@ private extension OrbitCamera {
                         while holdInteriorForTest { try await Task.sleep(for: .milliseconds(2)) }
                         #endif
                         try await waitForWindow()
-                        let asset = try await GPUAccess.prepare { [url] in try await BuildingLoader.asset(stage, at: url) }
+                        let asset = try await GPUAccess.prepare { [url] in
+                            try await BuildingLoader.asset(stage, at: url, progress: report)
+                        }
                         try await waitForWindow()
                         guard requestID == token else { return }
                         try autoreleasepool { try scene.attach(asset, stage: stage) }
+                        progress.attached(stage)
                         deferredInterior = nil
                         finish(.success(()))
                     } catch {
@@ -251,12 +294,14 @@ private extension OrbitCamera {
         waiter.resume(throwing: CancellationError())
         if waiters.isEmpty {
             requestID = nil
+            floorProgress = nil
             interiorLoad?.cancel()
             interiorLoad = nil
         }
     }
 
     private func finish(_ result: Result<Void, Error>) {
+        floorProgress = nil
         let pending = waiters
         waiters.removeAll()
         requestID = nil
@@ -273,7 +318,11 @@ private extension OrbitCamera {
     func load() async {
         guard !loading, totalTime == nil, failure == nil else { return }
         loading = true
-        defer { loading = false }
+        defer {
+            loading = false
+            if scene == nil { preview = nil }
+            openingProgress = nil
+        }
         do {
             try await prepare()
         } catch {
@@ -294,11 +343,19 @@ private extension OrbitCamera {
         status = "Preparing model…"
         let manifest = source.model
         revision = source.revision
+        if let digest = manifest.preview {
+            let image = await BuildingLoader.preview(digest, at: url)
+            try Task.checkCancellation()
+            preview = image
+        }
+        let stages = manifest.openingStages
+        let progress = GeometryProgress(stages)
+        openingProgress = progress
         try await waitForWindow()
         async let daylight = Daylight.environment()
         async let skybox = GPUAccess.prepare { [url] in try await BuildingLoader.skybox(manifest, at: url) }
-        let lastBuilding = manifest.openingStages.last { $0.id == "shared" || $0.id == "exterior" }
-        for stage in manifest.openingStages {
+        let lastBuilding = stages.last { $0.id == "shared" || $0.id == "exterior" }
+        for stage in stages {
             switch stage.id {
             case "ground", "rim": status = "Loading terrain…"
             case "exterior": status = "Loading exterior…"
@@ -308,7 +365,10 @@ private extension OrbitCamera {
             default: status = "Loading building details…"
             }
             try await waitForWindow()
-            let asset = try await GPUAccess.prepare { [url] in try await BuildingLoader.asset(stage, at: url) }
+            let report = progress.reporter(for: stage)
+            let asset = try await GPUAccess.prepare { [url] in
+                try await BuildingLoader.asset(stage, at: url, progress: report)
+            }
             try await waitForWindow()
             #if MAQUETTE_PROFILE
             print("import", stage.id, "peak", FrameMeter.footprint(peak: true) ?? 0)
@@ -330,6 +390,7 @@ private extension OrbitCamera {
                                           skybox: panorama, cutaway: manifest.cutaway, choices: manifest.choices ?? [])
             }
             try autoreleasepool { try model.attach(asset, stage: stage) }
+            progress.attached(stage)
             if stage.id == "ground" { groundTime = .now - start }
             if scene == nil {
                 if let state = restoring {

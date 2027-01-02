@@ -46,20 +46,27 @@ nonisolated struct ModelArchive {
         entries = table
     }
 
-    func bytes(_ name: String, matching digest: String? = nil) throws -> Data {
+    func bytes(_ name: String, matching digest: String? = nil,
+               progress: (@Sendable (Double) -> Void)? = nil) throws -> Data {
         guard let entry = entries[name] else { throw PackageIssue("Missing \(name).") }
         let size = Int(entry.uncompressedSize)
         var data = Data()
         data.reserveCapacity(size)
+        var lastReported = 0
         let crc = try archive.extract(entry, bufferSize: 262144) { chunk in
             try Task.checkCancellation()
             guard chunk.count <= size - data.count else { throw PackageIssue("Oversized \(name).") }
             data.append(chunk)
+            if let progress, data.count - lastReported >= max(262144, size / 50) {
+                lastReported = data.count
+                progress(Double(data.count) / Double(size))
+            }
         }
         guard data.count == size, crc == entry.checksum else { throw PackageIssue("Incomplete \(name).") }
         if let digest, SHA256.hash(data: data).map({ ($0 < 16 ? "0" : "") + String($0, radix: 16) }).joined() != digest {
             throw PackageIssue("\(name) changed or is incomplete. Reopen the model.")
         }
+        progress?(1)
         return data
     }
 
@@ -112,6 +119,7 @@ nonisolated struct ModelArchive {
             try bind(path, stages[i]["sha256"])
             stages[i]["resourceID"] = key
             stages[i]["file"] = path
+            stages[i]["byteCount"] = inventory[path]?["bytes"]
             stages[i]["id"] = kind
             stages[i]["visibleOn"] = stages[i]["floors"]
             if var objects = stages[i]["objects"] as? [JSON] {

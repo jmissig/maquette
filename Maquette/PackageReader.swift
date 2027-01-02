@@ -80,6 +80,7 @@ nonisolated struct Building: Decodable {
     nonisolated struct Stage: Decodable {
         let id, file, sha256: String
         let resourceID: String
+        let byteCount: Int
         let requires: [String]
         let replaces: String?
         let bounds: [[Float]]
@@ -230,6 +231,7 @@ nonisolated struct Building: Decodable {
     let cutaway: Cutaway?
     let floors: [Floor]?
     let version: Int
+    let preview: String?
     let opening: Opening
     let stages: [Stage]
 
@@ -372,8 +374,8 @@ nonisolated struct Building: Decodable {
 nonisolated extension Building.Stage {
     // Decode the two embedded GLB chunks from the same bytes we hashed. Never
     // hand an untrusted URL or an external image/buffer reference to the loader.
-    func chunks(in folder: URL) throws -> (json: Data, binary: Data) {
-        let data = try ModelArchive(folder).bytes(file, matching: sha256)
+    func chunks(in folder: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> (json: Data, binary: Data) {
+        let data = try ModelArchive(folder).bytes(file, matching: sha256, progress: progress)
         func word(_ index: Int) -> Int {
             data[index..<(index + 4)].reversed().reduce(0) { ($0 << 8) | Int($1) }
         }

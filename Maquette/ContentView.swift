@@ -7,6 +7,11 @@ private extension UTType {
 
 struct ContentView: View {
     @State private var session: ModelSession?
+    #if os(macOS) && (DEBUG || MAQUETTE_PROFILE)
+    init(reviewing session: ModelSession? = nil) {
+        _session = State(initialValue: session)
+    }
+    #endif
     @State private var pickerError: String?
     @State private var choosing = false
     @State private var showDebug = false
@@ -111,11 +116,9 @@ struct ContentView: View {
 
     private func document(_ session: ModelSession) -> some View {
         let name = session.url.deletingPathExtension().lastPathComponent
-        return Group {
+        return ZStack {
             if let scene = session.scene {
                 ModelSurface(scene: scene, session: session, showDebug: showDebug)
-                    .id(session.id)
-                    .overlay(alignment: .top) { loadingStatus(session) }
             } else if let failure = session.failure {
                 ContentUnavailableView {
                     Label("Couldn’t Open Model", systemImage: "exclamationmark.triangle")
@@ -125,11 +128,17 @@ struct ContentView: View {
                     Button("Retry") { open(session.url) }
                     openButton
                 }
-            } else if let status = session.status {
-                ProgressView { Text(status) }
+            }
+            if session.failure == nil {
+                ModelPlaceholder(image: session.preview)
+                    .allowsHitTesting(false)
             }
         }
+        .id(session.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: session.scene == nil && session.preview == nil ? .center : .top) {
+            loadingStatus(session)
+        }
         #if os(iOS)
         .navigationDocument(session.url)
         .toolbarRole(.editor)
@@ -172,17 +181,11 @@ struct ContentView: View {
             .padding()
             .background(.regularMaterial, in: .rect(cornerRadius: 12))
             .padding()
-        } else if let status = session.floorRequest != nil ? LocalizedStringResource("Loading interior…") : session.status {
-            HStack {
-                ProgressView().controlSize(.small)
-                Text(status)
-            }
-            .font(.callout)
-            .padding(.horizontal).padding(.vertical, 8)
-            .background(.regularMaterial, in: .capsule)
-            .padding()
-            .allowsHitTesting(false)
-        } else if let failure = session.failure {
+        } else if session.floorRequest != nil {
+            LoadingPanel(label: "Loading interior…", progress: session.floorProgress)
+        } else if let status = session.status {
+            LoadingPanel(label: status, progress: session.openingProgress)
+        } else if session.scene != nil, let failure = session.failure {
             VStack {
                 Label(failure, systemImage: "exclamationmark.triangle")
                 Button("Reload Model", systemImage: "arrow.clockwise") { open(session.url) }
@@ -308,4 +311,58 @@ struct ContentView: View {
         }
     }
     #endif
+}
+
+private struct ModelPlaceholder: View {
+    let image: CGImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.background)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: image != nil)
+    }
+}
+
+private struct LoadingPanel: View {
+    let label: LocalizedStringResource
+    let progress: GeometryProgress?
+
+    var body: some View {
+        Group {
+            if let progress {
+                VStack(spacing: 6) {
+                    HStack {
+                        Text(label)
+                        Spacer(minLength: 8)
+                        Text(progress.fraction, format: .percent.precision(.fractionLength(0)).rounded(rule: .down))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: progress.fraction)
+                        .progressViewStyle(.linear)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: 300)
+                .accessibilityElement(children: .combine)
+            } else {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(label)
+                }
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal).padding(.vertical, 10)
+        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .padding()
+        .allowsHitTesting(false)
+    }
 }
