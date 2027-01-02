@@ -64,7 +64,7 @@ Season and choice determine existence. Site floors filter all views including
 the uncut view. Building section is slice (omit floors; clip at cutY) or whole
 (require floors; [] means uncut only). The uncut building includes both.
 Site objects have no section; site floors, if supplied, must be nonempty.
-Intersect resource and object floor lists. Anonymous site filters {node,floors} are valid.
+Only site resources can specify floors; intersect site resource and object floor lists. Anonymous site filters {node,floors} are valid.
 Cutaway and layer exclusions still apply; no rule revives excluded objects.
 Keep the existing true-bearing, choices, navigation and cutaway math. Named
 views default to perspective; an orthographic view uses projection "orthographic"

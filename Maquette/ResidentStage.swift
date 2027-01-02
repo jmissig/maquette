@@ -18,14 +18,14 @@ nonisolated final class ResidentStage {
     // Int.min / 2 and blended draws follow all resident orders at zero.
     static func order(for stage: String) -> Int? {
         switch stage {
-        case "ground": Int.min / 2 - 2
-        case "rim": Int.min / 2 - 1
+        case "ground": Int.min / 2 - 512
+        case "rim": Int.min / 2 - 256
         case "exterior": -4_000_000
         case "shared": -3_000_000
         case "interior": -2_000_000
         case "neighborhood": -1_000_000
-        case "surround": -2
-        case "plants": -1
+        case "surround": -512
+        case "plants": -256
         default: nil
         }
     }

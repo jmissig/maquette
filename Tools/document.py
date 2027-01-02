@@ -128,6 +128,7 @@ def validate(path):
                 need(s.get('replaces') == outer, 'replacement target')
             if 'replaces' in s:
                 need(role == 'cutShell' and bindings[s['replaces']] == 'outerShell', 'replacement')
+            need(role in site or 'floors' not in s, 'building floor lists belong on parts')
             for obj in [s]+s.get('objects', []):
                 if 'floors' in obj:
                     need(set(obj['floors']) <= floor_ids and (role not in site or obj['floors']), 'floor')
@@ -196,6 +197,7 @@ def write(folder, output, document_id, title, preview=None):
                 s['requires'] = ['ground'] if key == 'rim' else []
                 if key == 'interior' and 'exterior' in ids:
                     s['replaces'] = 'exterior'
+                need(role in site or 'floors' not in s, 'building floor lists belong on parts')
                 for obj in [s]+s.get('objects', []):
                     if 'visibleOn' in obj:
                         obj['floors'] = obj.pop('visibleOn')

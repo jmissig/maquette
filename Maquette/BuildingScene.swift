@@ -443,7 +443,9 @@ import simd
         let node: SceneGraph.Node
         if let order = ResidentStage.order(for: stage), asset.container.document.supportsResidentGeometry,
            !asset.hasTransmission {
-            let storage = try StageContents(asset.model, stage: info, order: order)
+            // Each role reserves 256 orders, the document inventory limit.
+            let ordinal = contents.values.count { $0.info.id == stage }
+            let storage = try StageContents(asset.model, stage: info, order: order + ordinal)
             if info.isBuilding || info.isoBlockers != nil { storage.cutaway = cutaway }
             // While loading a deferred interior the complete roof is still
             // displayed. Its first snapshot should be the requested cut.

@@ -370,6 +370,7 @@ nonisolated struct OrbitCamera {
             // Intersect the touch ray with the horizontal plane through the pivot.
             // Panning must not raise the pivot or a subsequent twist will drift.
             let back = basis.columns.2.xyz
+            guard abs(back.y) > 0.1 else { return delta }
             return delta - back * (delta.y / back.y)
         }
         let anchor = displacement(start, self)
