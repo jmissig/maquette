@@ -48,6 +48,8 @@ Pocket Maquette owns the `.maquette` package. Design it for visual quality, perf
 
 ## Verification
 
+Work on `main` by default, including diagnostic builds. Tag TestFlight builds from current `main` so they include the latest features. Branch only when isolation has a specific benefit. For a branch build, append a descriptive suffix and iteration to the version it branched from (for example, `0.9.3-flickerfix2`), rather than taking the next main release number. Bring confirmed fixes back promptly.
+
 Before every push, check [TODO.md](TODO.md) against the outgoing changes. Keep only open work, including unverified device behavior. Remove completed or obsolete tasks; git history is the record.
 
 Choose checks to match the change. The workflow is still evolving: use Mac for fast visual iteration where useful and prioritize physical iPad review for the primary experience. Check iPhone separately when adapting controls or changing resource use.

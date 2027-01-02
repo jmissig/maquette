@@ -6,7 +6,7 @@ Work in order within each dependency chain. Each **Review** calls for human revi
 
 ## 1. Verify the current release on devices and reduce memory use
 
-- [ ] Review the document controls, 2D elevations, mode switching and floor stack on iPad and compact iPhone. Check the revised floor labels, front direction and cut heights on device. Record rapid floor toggles for flicker, including the first interior load. Measure tap-to-display latency and memory with the previous building floor retained; move expensive uncached section preparation off the UI actor.
+- [ ] Review the document controls, 2D elevations, mode switching and floor stack on iPad and compact iPhone. Check the revised floor labels, front direction and cut heights on device. Check rapid floor toggles on iPhone and the first interior load on both devices. Measure tap-to-display latency and memory with the previous building floor retained; move expensive uncached section preparation off the UI actor.
 - [ ] Confirm the signed iOS distribution includes Increased Memory Limit. Record App memory and Headroom during loading and orbit on both devices; don't assume extra memory is available.
 - [ ] Recheck the iPhone 16 Pro exit when loading the full-site model. Get a matching crash or jetsam report before attributing it to memory. Measure peak footprint through the first fully shaded frame, not just model readiness.
 - [ ] Recheck v0.4's dark output and magenta tiles on the M4 iPad Pro with the full-site model and removable floors. Compare the live view with the sRGB reference, then repeat continuous orbit, fast zoom, and stop/start gestures. Check the recording frame by frame, not just the final still.
@@ -45,7 +45,7 @@ Work in order within each dependency chain. Each **Review** calls for human revi
 
 - [ ] Author [two layouts](docs/export.md#author-a-bedroom-layout) for a real bedroom. On iPad and iPhone tap the bed to switch, then tap it again to restore. Check gesture conflicts, occlusion, shadow updates, switch latency and memory before adding [transitions and working parts](docs/interactions.md).
 
-- [ ] Verify [multi-room cutaways](docs/cutaway.md) on iPad. Record slow turns, reversals and pans at room boundaries. Check frame pacing, memory, cap seams, floor/skin/layer exclusions, attachment timing, picking, shadows and restoration. Recheck the reported flicker when switching between adjacent cuts with instant visibility, separately from camera turns. Review independent obstruction groups separately from wall attachments.
+- [ ] Verify [multi-room cutaways](docs/cutaway.md) on iPad. Record slow turns, reversals and pans at room boundaries. Check frame pacing, memory, cap seams, floor/skin/layer exclusions, attachment timing, picking, shadows and restoration. Review independent obstruction groups separately from wall attachments.
 - [ ] Consider camera-aware visibility for site stages and objects. Compare two overhead plans before deciding whether the document should override the viewer's camera-mode defaults.
   - Proposal only: `visibleWhen` could combine lists of modes, floors and seasons (any within a list, all specified lists must match). Decide how to distinguish elevations from plans, express alternatives and relate this to [existing visibility rules](docs/package.md#floor-visibility).
 - [ ] **Decide with one room first:** which groups deserve manual toggles versus automatic visibility? Author stable layer membership, site/room variants, finished floor height, section height, grade surfaces, soil boundary, fill and occluder roles. Keep these rules independent of object names and projection.
@@ -71,7 +71,7 @@ Can start after §4; complete indoor checks after §5.
 
 - [ ] Verify relative Core Motion indoors and out, including rotation/resume. Add roll stabilization and explicit recentering. Preserve the prior mode on denial, cancellation or unsupported devices. This is not AR.
 - [ ] Add Game Controller sticks for movement and look/orbit, walk/flight toggle and trigger altitude. Normalize diagonals, apply dead zones and stop on disconnect/focus loss/location change. Apply terrain limits to controller and WASD movement.
-- [ ] **Review on hardware:** test both landscape orientations, motion comfort, controller directions, precision stops and returning to touch. Verify Mac keyboard, mouse and trackpad alongside iPad touch.
+- [ ] **Review on hardware:** test both landscape orientations, motion comfort, controller directions, precision stops and returning to touch. Verify WASD with an iPad hardware keyboard in Perspective, including key release and focus loss. Check Mac mouse and trackpad alongside iPad touch.
 
 ## 8. Close the parity gaps and repeat the export
 
