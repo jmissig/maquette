@@ -21,6 +21,7 @@ For existing approved stage trees, including after site and cutaway processing:
 ```sh
 python3 Tools/document.py "$STAGING" "$work/Result.maquette" --id "$UUID" --title "Study" --preview "$JPEG"
 python3 Tools/check.py "$work/Result.maquette"
+python3 Tools/verify_conversion.py "$STAGING" "$work/Result.maquette"
 ```
 
 Assign a UUID once per document and reuse on revision. Preview is optional.
