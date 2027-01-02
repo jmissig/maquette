@@ -319,4 +319,9 @@ def check(folder):
 
 
 if __name__ == '__main__':
-    check(Path(sys.argv[1]))
+    source = Path(sys.argv[1])
+    if source.is_file():
+        from document import validate
+        validate(source)
+    else:
+        check(source)

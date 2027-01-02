@@ -247,4 +247,4 @@ if __name__ == '__main__':
     parser.add_argument('--rim', nargs='+', help='Exact optional display edge meshes in the base ground')
     parser.add_argument('--solar', type=Path, help='Registered solar table JSON for this property')
     parser.add_argument('--snow', action='store_true', help='Include the registered winter snow surface')
-    build(**vars(parser.parse_args()))
+    __import__('runpy').run_path(str(Path(__file__).with_name('document.py')))['finish_arguments'](parser, None, build)

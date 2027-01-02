@@ -11,6 +11,21 @@ and property-specific corrections private.
 2. Export self-contained, full-precision GLB 2 stages. Embedded images avoid missing sibling resources during document access. Keep normal maps; omit blanket tangents because the pinned SceneSprockets loader generates MikkTSpace tangents for normal-mapped primitives. Compact the UV sets actually sampled per material into slots 0 and 1 by reassigning accessor references, never guessing that UV0 looks right. Reject unrepresentable materials. This pass targets Blender's ordinary PBR output, not arbitrary GLBs.
 3. Load the GLBs into MetalSprocketsGLTF then SceneSprocketsPBR. Preserve the original transforms when attaching roots. Do not fit each stage separately. An optional web adapter can reuse the **same geometry, image data and camera math**; generate its own stage manifest, hashes, visibility metadata, shared image extraction and compression downstream. Do not install these files over a live web package: the web viewer also needs grade, season, terrain, sky and section semantics. No web export depends on a running native app.
 
+## Finish a document
+
+All directory examples below are **intermediate staging** for Blender and site tools,
+not viewer inputs. To publish directly from export.py or assemble_site.py append
+`--document "$work/Result.maquette" --document-id "$UUID" --title "Study"`.
+For existing approved stage trees, including after site and cutaway processing:
+
+```sh
+python3 Tools/document.py "$STAGING" "$work/Result.maquette" --id "$UUID" --title "Study" --preview "$JPEG"
+python3 Tools/check.py "$work/Result.maquette"
+```
+
+Assign a UUID once per document and reuse on revision. Preview is optional.
+Only use finished files for native review. See [the single-file contract](document.md).
+
 ## Run from the repository root
 
 Use Blender with its bundled glTF exporter, Python 3, SwiftPM and Xcode with the matching Metal toolchain. Set BLENDER to the Blender executable. Use a new private working directory each time. The synthetic fixture needs no model files:

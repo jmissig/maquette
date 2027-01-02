@@ -232,4 +232,4 @@ parser.add_argument('--building-from', help='Reuse a matching package, replacing
 parser.add_argument('--front-yaw', type=float, help='Front direction in degrees about +Y, from +Z toward +X')
 parser.add_argument('--floors', help='Ordered JSON floor list; first entry is uncut')
 parser.add_argument('--ground', help='JSON selection of full-grade meshes and optional diffusePaint materials')
-main(**vars(parser.parse_args(sys.argv[sys.argv.index('--') + 1:])))
+__import__('runpy').run_path(str(Path(__file__).with_name('document.py')))['finish_arguments'](parser, sys.argv[sys.argv.index('--') + 1:], main)
