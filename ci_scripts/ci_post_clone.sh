@@ -13,20 +13,20 @@ from pathlib import Path
 lock = Path("Maquette.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
 pins = {p["identity"]: p for p in json.loads(lock.read_text())["pins"]}
 approvals = [
-    ("plugins.json", "MetalCompilerPlugin", "MetalCompilerPlugin", "59c1aaf1dfa3183988decd9b9e49686f5d1c36c1"),
-    ("macros.json", "MetalSprockets", "MetalSprocketsMacros", "58d163a47f61720ee07b6ad6430364894400da81"),
+    ("plugins.json", "schwa", "MetalCompilerPlugin", "MetalCompilerPlugin", "59c1aaf1dfa3183988decd9b9e49686f5d1c36c1"),
+    ("macros.json", "jmissig", "MetalSprockets", "MetalSprocketsMacros", "24074c64f0ac63e269aa606f25ab853eecb1c9ff"),
 ]
 
 # Check all pins before writing anything. Never auto-trust a new branch tip.
-for _, repo, target, revision in approvals:
+for _, owner, repo, target, revision in approvals:
     pin = pins.get(repo.lower(), {})
-    if (pin.get("location") != f"https://github.com/schwa/{repo}"
+    if (pin.get("location") != f"https://github.com/{owner}/{repo}"
             or pin.get("state", {}).get("revision") != revision):
         raise SystemExit(f"Review {target} and update ci_scripts/ci_post_clone.sh for the new pin.")
 
 security = Path.home() / "Library/org.swift.swiftpm/security"
 security.mkdir(parents=True, exist_ok=True)
-for filename, repo, target, revision in approvals:
+for filename, _, repo, target, revision in approvals:
     path = security / filename
     entries = json.loads(path.read_text()) if path.exists() else []
     if not isinstance(entries, list):

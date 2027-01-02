@@ -42,7 +42,7 @@ To orbit a room, pan it to the middle of the screen in Iso and choose Perspectiv
 - **Mac:** drag to pan in Iso and 2D or orbit in Perspective. Use a trackpad rotation gesture in Iso to turn the model. Scroll with two fingers or Shift-drag to pan. Pinch, use a mouse wheel or Option-scroll to zoom at the pointer.
 - **Toolbar:** Camera Controls offers Zoom In (⌘=), Zoom Out (⌘−), stepwise turns and movement. The zoom commands work around the center. Reset Framing (⌘0) restores the initial Iso angle and position.
 
-## Floor trace (0.9.4 diagnostic)
+## Floor trace (0.9.5 diagnostic)
 
 Open the waveform menu and choose **Start Floor Trace**. Reproduce the floor changes in Iso. The cyan digits mark the selected floor in document order (01 is the first entry); the white digits are the last four digits of the Metal frame number. Both are drawn into the model image. They mark the scene state used to prepare that frame, not a measurement of the geometry in each pixel.
 

@@ -12,7 +12,7 @@
   },
   "packages": [
     { "kind": "remote", "repository": "https://github.com/jmissig/SceneSprockets", "version": { "branch": "maquette/texture-lifetime" } },
-    { "kind": "remote", "repository": "https://github.com/schwa/MetalSprockets", "version": { "branch": "main" } },
+    { "kind": "remote", "repository": "https://github.com/jmissig/MetalSprockets", "version": { "branch": "maquette/ordered-presentation" } },
   ],
   "files": [
     { "kind": "folder", "path": "Maquette", "target-membership": [ "Maquette" ] },
@@ -94,7 +94,7 @@
   ],
   "build-settings": {
     "CURRENT_PROJECT_VERSION": "1",
-    "MARKETING_VERSION": "0.9.4",
+    "MARKETING_VERSION": "0.9.5",
     "ALWAYS_SEARCH_USER_PATHS": "NO",
     "ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS": "YES",
     "CLANG_ANALYZER_NONNULL": "YES",

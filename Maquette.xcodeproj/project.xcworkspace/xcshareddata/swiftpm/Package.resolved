@@ -49,10 +49,10 @@
     {
       "identity" : "metalsprockets",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/schwa/MetalSprockets",
+      "location" : "https://github.com/jmissig/MetalSprockets",
       "state" : {
-        "branch" : "main",
-        "revision" : "58d163a47f61720ee07b6ad6430364894400da81"
+        "branch" : "maquette/ordered-presentation",
+        "revision" : "24074c64f0ac63e269aa606f25ab853eecb1c9ff"
       }
     },
     {
