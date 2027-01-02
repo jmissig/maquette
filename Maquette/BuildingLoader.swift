@@ -16,7 +16,7 @@ nonisolated enum BuildingLoader {
             result = Result { try body(folder) }
         }
         if let failure { throw failure }
-        guard let result else { throw PackageIssue("Could not read the package. Check its download status.") }
+        guard let result else { throw PackageIssue("Could not read the document. Check its download status.") }
         return try result.get()
     }
 
@@ -43,7 +43,7 @@ nonisolated enum BuildingLoader {
     }
 
     private static func manifestBytes(at url: URL) throws -> Data {
-        try read(url) { try Data(contentsOf: Building.regularFile("manifest.json", in: $0)) }
+        try read(url) { try ModelArchive($0).model() }
     }
 
     @concurrent static func skybox(_ manifest: Building, at url: URL) async throws -> Skybox? {
@@ -87,7 +87,7 @@ private final class ModelDocument: UIDocument {
     private let manifest = Mutex<Result<Data, Error>?>(nil)
 
     override nonisolated func read(from url: URL) throws {
-        let result = Result { try Data(contentsOf: Building.regularFile("manifest.json", in: url)) }
+        let result = Result { try ModelArchive(url).model() }
         manifest.withLock { $0 = result }
         _ = try result.get()
     }

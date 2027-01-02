@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private extension UTType {
-    static let maquette = UTType(exportedAs: "org.yimmi.maquette.model", conformingTo: .package)
+    static let maquette = UTType(exportedAs: "org.yimmi.maquette.document", conformingTo: .data)
 }
 
 struct ContentView: View {

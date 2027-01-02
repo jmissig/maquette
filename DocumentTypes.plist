@@ -12,7 +12,7 @@
             <key>LSHandlerRank</key>
             <string>Owner</string>
             <key>LSItemContentTypes</key>
-            <array><string>org.yimmi.maquette.model</string></array>
+            <array><string>org.yimmi.maquette.document</string></array>
         </dict>
     </array>
     <key>LSSupportsOpeningDocumentsInPlace</key>
@@ -21,11 +21,11 @@
     <array>
         <dict>
             <key>UTTypeIdentifier</key>
-            <string>org.yimmi.maquette.model</string>
+            <string>org.yimmi.maquette.document</string>
             <key>UTTypeDescription</key>
             <string>Maquette Model</string>
             <key>UTTypeConformsTo</key>
-            <array><string>com.apple.package</string></array>
+            <array><string>public.data</string></array>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>

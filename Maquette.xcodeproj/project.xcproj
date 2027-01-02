@@ -11,6 +11,7 @@
     ],
   },
   "packages": [
+    { "kind": "remote", "repository": "https://github.com/weichsel/ZIPFoundation", "version": { "version-range-min": "0.9.19", "version-range-max": "0.10.0" } },
     { "kind": "remote", "repository": "https://github.com/jmissig/SceneSprockets", "version": { "branch": "maquette/texture-lifetime" } },
     { "kind": "remote", "repository": "https://github.com/jmissig/MetalSprockets", "version": { "branch": "maquette/ordered-presentation" } },
   ],
@@ -36,6 +37,7 @@
         "resources",
       ],
       "package-product-members": [
+        {"package": "ZIPFoundation", "product-name": "ZIPFoundation", "build-phase": {"build-phase": "frameworks"}},
         {"package": "SceneSprockets", "product-name": "SceneSprockets", "build-phase": {"build-phase": "frameworks"}},
         {"package": "SceneSprockets", "product-name": "SceneSprocketsPBR", "build-phase": {"build-phase": "frameworks"}},
         {"package": "SceneSprockets", "product-name": "MetalSprocketsGLTF", "build-phase": {"build-phase": "frameworks"}},
@@ -94,7 +96,7 @@
   ],
   "build-settings": {
     "CURRENT_PROJECT_VERSION": "1",
-    "MARKETING_VERSION": "0.9.6",
+    "MARKETING_VERSION": "1.0",
     "ALWAYS_SEARCH_USER_PATHS": "NO",
     "ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS": "YES",
     "CLANG_ANALYZER_NONNULL": "YES",

@@ -61,14 +61,7 @@ nonisolated struct Building: Decodable {
         let north: Float?
 
         func bytes(in folder: URL) throws -> Data {
-            guard file == "skybox.png" else { throw PackageIssue("Invalid skybox filename.") }
-            let url = try Building.regularFile(file, in: folder)
-            guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                  size <= 128 * 1024 * 1024 else { throw PackageIssue("Skybox exceeds 128 MiB.") }
-            let data = try Data(contentsOf: url, options: .mappedIfSafe)
-            guard SHA256.hash(data: data).map({ ($0 < 16 ? "0" : "") + String($0, radix: 16) }).joined() == sha256 else {
-                throw PackageIssue("Skybox differs from its manifest. Finish syncing or re-export.")
-            }
+            let data = try ModelArchive(folder).bytes(file, matching: sha256)
             return data
         }
     }
@@ -241,14 +234,12 @@ nonisolated struct Building: Decodable {
     }
 
     static func read(from folder: URL) throws -> Self {
-        let url = try regularFile("manifest.json", in: folder)
-        let data = try Data(contentsOf: url)
-        return try decode(data)
+        try decode(ModelArchive(folder).model())
     }
 
     static func decode(_ data: Data) throws -> Self {
         var building = try JSONDecoder().decode(Self.self, from: data)
-        guard building.version == 1 else { throw PackageIssue("Unsupported Maquette version \(building.version).") }
+        guard building.version == 2 else { throw PackageIssue("Unsupported Maquette version \(building.version).") }
         _ = try building.opening.transform()
         if let sky = building.skybox {
             guard (0..<360).contains(sky.centerBearing), (-360...360).contains(sky.north ?? 0),
@@ -319,7 +310,7 @@ nonisolated struct Building: Decodable {
                 }
             }
             guard Self.loadOrder.contains(stage.id) || stage.id == "interior",
-                  seen.insert(stage.id).inserted, stage.file == stage.id + ".glb",
+                  seen.insert(stage.id).inserted, stage.file.hasPrefix("geometry/"),
                   stage.meshNodes > 0, stage.sha256.utf8.count == 64,
                   stage.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
             else { throw PackageIssue("Invalid or duplicate building stage.") }
@@ -335,25 +326,14 @@ nonisolated struct Building: Decodable {
         return building
     }
 
-    static func regularFile(_ name: String, in folder: URL) throws -> URL {
-        let url = folder.appendingPathComponent(name)
-        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard info.isRegularFile == true, info.isSymbolicLink != true else {
-            throw PackageIssue("Expected a regular file: \(name)")
-        }
-        return url
-    }
+
 }
 
 nonisolated extension Building.Stage {
     // Decode the two embedded GLB chunks from the same bytes we hashed. Never
     // hand an untrusted URL or an external image/buffer reference to the loader.
     func chunks(in folder: URL) throws -> (json: Data, binary: Data) {
-        let url = try Building.regularFile(file, in: folder)
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        guard SHA256.hash(data: data).map({ ($0 < 16 ? "0" : "") + String($0, radix: 16) }).joined() == sha256 else {
-            throw PackageIssue("\(file) differs from its manifest. Finish syncing or re-export.")
-        }
+        let data = try ModelArchive(folder).bytes(file, matching: sha256)
         func word(_ index: Int) -> Int {
             data[index..<(index + 4)].reversed().reduce(0) { ($0 << 8) | Int($1) }
         }
