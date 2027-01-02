@@ -27,7 +27,7 @@ nonisolated enum BuildingLoader {
         guard MTLCreateSystemDefaultDevice()?.supportsFamily(.metal4) == true else {
             throw PackageIssue("This viewer requires a Metal 4 device.")
         }
-        let data: Data
+        let data: (data: Data, revision: Data)
         #if os(iOS)
         if opening, let bytes = try await ModelDocument.openManifest(at: url) {
             data = bytes
@@ -39,10 +39,10 @@ nonisolated enum BuildingLoader {
         #else
         data = try manifestBytes(at: url)
         #endif
-        return (try Building.decode(data), Data(SHA256.hash(data: data)))
+        return (try Building.decode(data.data), data.revision)
     }
 
-    private static func manifestBytes(at url: URL) throws -> Data {
+    private static func manifestBytes(at url: URL) throws -> (data: Data, revision: Data) {
         try read(url) { try ModelArchive($0).model() }
     }
 
@@ -84,7 +84,7 @@ import UIKit
 // Give UIKit the package URL for user opens, without materializing a potentially
 // enormous FileWrapper. UIDocument coordinates read(from:) on its own queue.
 private final class ModelDocument: UIDocument {
-    private let manifest = Mutex<Result<Data, Error>?>(nil)
+    private let manifest = Mutex<Result<(data: Data, revision: Data), Error>?>(nil)
 
     override nonisolated func read(from url: URL) throws {
         let result = Result { try ModelArchive(url).model() }
@@ -92,7 +92,7 @@ private final class ModelDocument: UIDocument {
         _ = try result.get()
     }
 
-    static func openManifest(at url: URL) async throws -> Data? {
+    static func openManifest(at url: URL) async throws -> (data: Data, revision: Data)? {
         let document = ModelDocument(fileURL: url)
         let opened = await document.open()
         let result = document.manifest.withLock { $0 }

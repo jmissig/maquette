@@ -29,6 +29,19 @@ nonisolated struct ModelArchive {
             else { throw PackageIssue("Invalid, repeated or oversized archive entry.") }
             table[name] = entry
         }
+        // Our writer emits single-volume classic ZIP with no trailing comment.
+        // The library iterator can stop early without throwing.
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let length = try handle.seekToEnd()
+        guard length >= 22 else { throw PackageIssue("Missing ZIP directory.") }
+        try handle.seek(toOffset: length - 22)
+        guard let tail = try handle.read(upToCount: 22), tail.count == 22,
+              tail.prefix(8).elementsEqual([80,75,5,6,0,0,0,0]),
+              tail[20] == 0, tail[21] == 0,
+              Int(tail[8]) + 256 * Int(tail[9]) == table.count,
+              Int(tail[10]) + 256 * Int(tail[11]) == table.count
+        else { throw PackageIssue("Incomplete ZIP directory.") }
         archive = source
         entries = table
     }
@@ -51,7 +64,7 @@ nonisolated struct ModelArchive {
     }
 
     // Translate document vocabulary into the renderer's transient scene descriptors.
-    func model() throws -> Data {
+    func model() throws -> (data: Data, revision: Data) {
         let invalid = PackageIssue("Invalid Maquette 2 inventory or model.")
         guard let index = try JSONSerialization.jsonObject(with: bytes("manifest.json")) as? JSON,
               index["version"] as? Int == 2, let id = index["documentID"] as? String,
@@ -109,6 +122,6 @@ nonisolated struct ModelArchive {
         guard names == Set(inventory.keys) else { throw invalid }
         model["stages"] = stages
         model["version"] = 2
-        return try JSONSerialization.data(withJSONObject: model, options: .sortedKeys)
+        return (try JSONSerialization.data(withJSONObject: model), Data(revision.utf8))
     }
 }

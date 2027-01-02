@@ -234,7 +234,7 @@ nonisolated struct Building: Decodable {
     }
 
     static func read(from folder: URL) throws -> Self {
-        try decode(ModelArchive(folder).model())
+        try decode(ModelArchive(folder).model().data)
     }
 
     static func decode(_ data: Data) throws -> Self {

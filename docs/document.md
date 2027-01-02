@@ -1,7 +1,7 @@
 # Maquette 2 · one place, one file
 
 Pocket Maquette 1.0 opens a regular .maquette ZIP, never a directory. Read in place.
-Use independent stored or deflated entries, no encryption, links, paths outside the
+Use classic single-volume ZIP under 4 GiB without a ZIP comment. Use independent stored or deflated entries, no encryption, links, paths outside the
 inventory, duplicate names, nested archives or external references. Names are
 case-sensitive ASCII. Read by name, never extract a tree. Reject over-limit entries
 before and during inflation. A coordinated read may wait for iCloud. Opening the

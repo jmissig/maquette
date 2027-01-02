@@ -87,6 +87,7 @@ def validate_frame(model):
 
 def validate(path):
     with zipfile.ZipFile(path) as z:
+        need(not z.comment and path.stat().st_size < 2**32, 'classic ZIP required')
         names = set(z.namelist())
         need(len(names) == len(z.infolist()) <= 257, 'duplicate or excessive entries')
         for e in z.infolist():
@@ -171,7 +172,7 @@ def write(folder, output, document_id, title, preview=None):
     ids = {s['id'] for s in geometry}
     inventory = {}
     with tempfile.NamedTemporaryFile(dir=output.parent) as tmp:
-        with zipfile.ZipFile(tmp, 'w') as z:
+        with zipfile.ZipFile(tmp, 'w', allowZip64=False) as z:
             def add(name, data, stored=False):
                 inventory[name] = dict(bytes=len(data), sha256=digest(data))
                 z.writestr(name, data, compress_type=0 if stored else 8)
