@@ -1,8 +1,21 @@
 # Pocket Maquette
 
-A native architectural model viewer for iPad, iPhone and Mac. Open a [Maquette package](docs/package.md) to start in Iso with the document’s framing.
+A native architectural model viewer for iPad, iPhone and Mac. Open a [single-file Maquette document](docs/document.md) to start in Iso with the document’s framing.
 
 The neutral grey backdrop follows Light and Dark Mode. A document with a [skybox](docs/package.md#skyboxes) shows its panorama instead in every view, aligned to true north. Turning changes your view of the horizon; panning and zooming do not move it.
+
+## Opening a model in 1.0
+
+Choose the new single file in Files or Finder. It has the same .maquette extension
+as older directory packages, but the two formats are not interchangeable. To
+convert a trusted existing export, follow [Finish a document](docs/export.md#finish-a-document).
+Keep the original until you have checked your new model. Current camera and
+selection state are not written into the file.
+
+For offline use choose Keep Downloaded in Files. Before leaving the network,
+open the model and try a floor cut. An opening image alone does not test all
+resources. The embedded JPEG is for preview consumers, not a guarantee that
+Files will display a thumbnail.
 
 ## Exploring a document
 

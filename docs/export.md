@@ -461,17 +461,23 @@ and omit it for orbit. Verify both the floor and drag behavior in the viewer.
 
 ## Native reader checks
 
-Run from the repository root:
+Use the Debug Mac executable, including its resolved ZIPFoundation dependency.
+The old standalone reader harness targets the retired directory format; do not
+use it as evidence for 1.0. Run from the repository root:
 
 ```sh
 work=$(mktemp -d)
-swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/PackageReader.swift Maquette/Cutaway.swift Tools/test-reader.swift -o "$work/reader-tests"
-"$work/reader-tests"
-swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/PackageReader.swift Maquette/Cutaway.swift Tools/test-cutaway.swift -o "$work/cut-tests"
-"$work/cut-tests"
-swiftc -swift-version 6 -strict-memory-safety -warnings-as-errors Maquette/PackageReader.swift Maquette/Cutaway.swift Maquette/SectionCap.swift Tools/test-wall-motion.swift -o "$work/motion-tests"
-"$work/motion-tests"
+python3 -m unittest discover -s Tools -p 'test_*.py'
+"$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P Tools/fixture.py -P Tools/export.py -- "$work/Stage.maquette" --recipe Tools/fixture-recipe.json \
+  --document "$work/Result.maquette" --document-id "$(uuidgen)" --title "Study"
+python3 Tools/verify_conversion.py "$work/Stage.maquette" "$work/Result.maquette"
+python3 Tools/check_document.py "$APP" "$work/Result.maquette"
 ```
+
+The last command checks for a first frame and a final frame on valid input,
+then corrupts only a later geometry entry in a private temporary copy and
+requires a first frame, a specific failure, and no final frame.
 
 On Mac, open the synthetic package and a registered building via Finder or Open Model. Verify that replacing a document during loading never shows the previous result. A bad hash should offer Retry and allow another document. Confirm the real Files handoff, deferred iCloud downloads and memory usage on iPad separately. Local checks exercise neither signed sandbox behavior nor cloud hydration.
 
