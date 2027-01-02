@@ -106,6 +106,8 @@ def validate(path):
             need(index[k] == model[k], k)
         validate_frame(model)
         checks = runpy.run_path(str(Path(__file__).with_name('check.py')))
+        if 'solar' in model:
+            checks['check_solar'](model['solar'])
         parts = set()
         expected = {'model.json': index['revision']}
         if 'preview' in model:
@@ -130,6 +132,7 @@ def validate(path):
                 need(role == 'cutShell' and bindings[s['replaces']] == 'outerShell', 'replacement')
             need(role in site or 'floors' not in s, 'building floor lists belong on parts')
             for obj in [s]+s.get('objects', []):
+                need('visibleOn' not in obj, 'legacy floor filter')
                 if 'floors' in obj:
                     need(set(obj['floors']) <= floor_ids and (role not in site or obj['floors']), 'floor')
                 if role in site:

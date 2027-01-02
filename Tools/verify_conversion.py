@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import zipfile
 
-from document import validate, need, roles
+from document import validate, need, roles, encoded
 
 
 def compare(source, archive):
@@ -14,18 +14,19 @@ def compare(source, archive):
     with zipfile.ZipFile(archive) as z:
         model = json.loads(z.read('model.json'))
         for key in ('floors', 'locations', 'choices', 'cutaway'):
-            need(original.get(key) == model.get(key), key)
+            need(encoded(original.get(key)) == encoded(model.get(key)), key)
         opening = original['opening'].copy()
         front = opening.pop('frontYaw', 0)
-        need(opening == model['opening'] and front == model['frame']['frontYaw'], 'opening')
+        need(encoded(opening) == encoded(model['opening']) and encoded(front) == encoded(model['frame']['frontYaw']), 'opening')
+        need(('solar' in original) == ('solar' in model), 'solar presence')
         solar = original.get('solar', {}).copy()
         sky = original.get('skybox', {}).copy()
         north = solar.pop('north', sky.get('north', 0))
-        need(north == model['frame']['north'] and solar == model.get('solar', {}), 'solar')
+        need(encoded(north) == encoded(model['frame']['north']) and encoded(solar) == encoded(model.get('solar', {})), 'solar')
         if sky:
             filename = sky.pop('file')
             need(filename == 'skybox.png' and sky.pop('north', north) == north, 'sky frame')
-            need(sky == model['skybox'] and (source/filename).read_bytes() == z.read('environment/skybox.png'), 'sky')
+            need(encoded(sky) == encoded(model['skybox']) and (source/filename).read_bytes() == z.read('environment/skybox.png'), 'sky')
         else:
             need('skybox' not in model, 'unexpected sky')
         bindings = {g['id']:g for g in model['geometry']}
@@ -43,7 +44,7 @@ def compare(source, archive):
                 if 'floors' in part:
                     part['visibleOn'] = part.pop('floors')
                 objects.append(part)
-            need(objects == stage.get('objects', []), 'objects: '+key)
+            need(encoded(objects) == encoded(stage.get('objects', [])), 'objects: '+key)
             with (source/stage['file']).open('rb') as f:
                 h = hashlib.sha256()
                 for block in iter(lambda: f.read(1048576), b''):
