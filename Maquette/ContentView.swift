@@ -182,9 +182,9 @@ struct ContentView: View {
             .background(.regularMaterial, in: .rect(cornerRadius: 12))
             .padding()
         } else if session.floorRequest != nil {
-            LoadingPanel(label: "Loading interior…", progress: session.floorProgress)
+            LoadingPanel(label: "Loading interior…", fraction: session.floorProgress?.fraction)
         } else if let status = session.status {
-            LoadingPanel(label: status, progress: session.openingProgress)
+            LoadingPanel(label: status, fraction: session.transferFraction ?? session.openingProgress?.fraction)
         } else if session.scene != nil, let failure = session.failure {
             VStack {
                 Label(failure, systemImage: "exclamationmark.triangle")
@@ -333,25 +333,14 @@ private struct ModelPlaceholder: View {
 
 private struct LoadingPanel: View {
     let label: LocalizedStringResource
-    let progress: GeometryProgress?
+    let fraction: Double?
 
     var body: some View {
         Group {
-            if let progress {
-                VStack(spacing: 6) {
-                    HStack {
-                        Text(label)
-                        Spacer(minLength: 8)
-                        Text(progress.fraction, format: .percent.precision(.fractionLength(0)).rounded(rule: .down))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    ProgressView(value: progress.fraction)
-                        .progressViewStyle(.linear)
-                        .accessibilityHidden(true)
-                }
-                .frame(maxWidth: 300)
-                .accessibilityElement(children: .combine)
+            if let fraction {
+                ProgressView(value: fraction) { Text(label) }
+                    .progressViewStyle(.linear)
+                    .frame(maxWidth: 300)
             } else {
                 HStack {
                     ProgressView().controlSize(.small)

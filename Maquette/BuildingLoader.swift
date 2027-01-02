@@ -20,14 +20,24 @@ nonisolated enum BuildingLoader {
         return try result.get()
     }
 
-    @concurrent static func availability(at url: URL) async -> LocalizedStringResource {
-        let values = try? url.resourceValues(forKeys: [.ubiquitousItemIsDownloadingKey, .ubiquitousItemDownloadingStatusKey])
-        if values?.ubiquitousItemIsDownloading == true { return "Downloading from iCloud…" }
-        if let state = values?.ubiquitousItemDownloadingStatus, state != .current { return "Waiting for iCloud…" }
-        return "Verifying model…"
+    @concurrent static func availability(at url: URL) async -> (status: LocalizedStringResource, iCloud: Bool) {
+        let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemIsDownloadingKey,
+                                                       .ubiquitousItemDownloadingStatusKey])
+        if values?.ubiquitousItemIsDownloading == true { return ("Downloading from iCloud…", true) }
+        if let state = values?.ubiquitousItemDownloadingStatus, state != .current { return ("Waiting for iCloud…", true) }
+        return ("Verifying model…", values?.isUbiquitousItem == true)
     }
 
-    @concurrent static func manifest(at url: URL, opening: Bool = false) async throws -> (model: Building, revision: Data) {
+    static func transferFraction(_ progress: Progress?) -> Double? {
+        guard let progress, !progress.isIndeterminate, !progress.isCancelled,
+              progress.totalUnitCount > 0 else { return nil }
+        let value = progress.fractionCompleted
+        return (0...1).contains(value) ? value : nil
+    }
+
+    typealias Transfer = @MainActor @Sendable (Double?) -> Void
+
+    @concurrent static func manifest(at url: URL, transfer: Transfer? = nil) async throws -> (model: Building, revision: Data) {
         guard url.isFileURL, url.pathExtension.lowercased() == "maquette" else {
             throw PackageIssue("Choose a .maquette document.")
         }
@@ -36,7 +46,7 @@ nonisolated enum BuildingLoader {
         }
         let data: (data: Data, revision: Data)
         #if os(iOS)
-        if opening, let bytes = try await ModelDocument.openManifest(at: url) {
+        if let transfer, let bytes = try await ModelDocument.openManifest(at: url, transfer: transfer) {
             data = bytes
         } else {
             // Some providers can service a coordinated read even when UIKit
@@ -119,9 +129,26 @@ private final class ModelDocument: UIDocument {
         _ = try result.get()
     }
 
-    static func openManifest(at url: URL) async throws -> (data: Data, revision: Data)? {
+    @MainActor static func openManifest(at url: URL, transfer: @escaping BuildingLoader.Transfer) async throws
+        -> (data: Data, revision: Data)? {
         let document = ModelDocument(fileURL: url)
+        // UIKit can replace or withdraw the Progress during open. Sample only
+        // while opening, on the same actor that ends the transfer phase.
+        let monitor = Task { @MainActor in
+            var previous: Double?
+            while !Task.isCancelled {
+                let current = document.documentState.contains(.progressAvailable)
+                    ? BuildingLoader.transferFraction(document.progress) : nil
+                if current != previous {
+                    transfer(current)
+                    previous = current
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
         let opened = await document.open()
+        monitor.cancel()
+        transfer(nil)
         let result = document.manifest.withLock { $0 }
         if opened { _ = await document.close() }
         try Task.checkCancellation()

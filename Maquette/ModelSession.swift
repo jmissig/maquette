@@ -76,6 +76,7 @@ private extension OrbitCamera {
 
     private(set) var scene: BuildingScene?
     private(set) var preview: CGImage?
+    private(set) var transferFraction: Double?
     private(set) var openingProgress: GeometryProgress?
     private(set) var floorProgress: GeometryProgress?
 
@@ -338,8 +339,16 @@ private extension OrbitCamera {
         let start = ContinuousClock.now
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        status = await BuildingLoader.availability(at: url)
-        let source = try await BuildingLoader.manifest(at: url, opening: true)
+        let availability = await BuildingLoader.availability(at: url)
+        status = availability.status
+        let source = try await BuildingLoader.manifest(at: url) { [weak self] fraction in
+            self?.transferFraction = fraction
+            if fraction != nil {
+                self?.status = availability.iCloud ? "Downloading from iCloud…" : "Downloading model…"
+            } else {
+                self?.status = availability.status
+            }
+        }
         status = "Preparing model…"
         let manifest = source.model
         revision = source.revision
