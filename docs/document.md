@@ -17,6 +17,7 @@ the bearing of −Z and frontYaw the elevation heading, in degrees. Never recent
 individual resources. Revision is the lowercase SHA-256 of model.json. Model
 binds all other content by digest. Repacking does not constitute a model edit.
 
+The archive contains exactly manifest.json plus the resources keys; the index never lists itself.
 Inventory keys are archive names. Values contain bytes (uncompressed) and
 sha256 (lowercase hex of uncompressed bytes). Required model.json ≤32 MiB;
 optional preview.jpg ≤8 MiB (authored opening image), environment/skybox.png
@@ -54,7 +55,7 @@ filenames; no cycles or absent references. Roles describe function, not identity
 grade, edge, outerShell, structure, context, terrain, vegetation, cutShell.
 At least structure or outerShell is required. Cut shells load on first section;
 replaces names an outer shell when present. Keep the original until replacement
-is ready. Grade precedes edge. Opening resources cannot depend on cut shells.
+is ready. An edge requires grade. Dependencies must point to earlier roles in the list. Opening resources cannot depend on cut shells.
 The viewer schedules the available roles; array order is not a render command.
 
 Objects bind stable part IDs to local mesh nodes. Keep assemblies, rooms, layers,
@@ -63,6 +64,7 @@ Season and choice determine existence. Site floors filter all views including
 the uncut view. Building section is slice (omit floors; clip at cutY) or whole
 (require floors; [] means uncut only). The uncut building includes both.
 Site objects have no section; site floors, if supplied, must be nonempty.
+Intersect resource and object floor lists. Anonymous site filters {node,floors} are valid.
 Cutaway and layer exclusions still apply; no rule revives excluded objects.
 Keep the existing true-bearing, choices, navigation and cutaway math. Named
 views default to perspective; an orthographic view uses projection "orthographic"
