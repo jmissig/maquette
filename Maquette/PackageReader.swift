@@ -70,6 +70,7 @@ nonisolated struct Building: Decodable {
 
     nonisolated struct Object: Decodable, Hashable {
         let node: Int
+        let section: String?
         let id: String?
         let assembly: String?
         let layers, rooms, visibleOn: [String]?
@@ -78,6 +79,10 @@ nonisolated struct Building: Decodable {
 
     nonisolated struct Stage: Decodable {
         let id, file, sha256: String
+        let resourceID: String
+        let requires: [String]
+        let replaces: String?
+        let bounds: [[Float]]
         let meshNodes: Int
         let objects: [Object]?
         let isoBlockers: [[Int]]?
@@ -103,6 +108,8 @@ nonisolated struct Building: Decodable {
         let eye, target: SIMD3<Float>
         let floor: String?
         let verticalFOV: Float?
+        let projection: String?
+        let span: Float?
     }
 
     // Compile authored assembly references to part IDs once, before loading
@@ -230,7 +237,7 @@ nonisolated struct Building: Decodable {
     static let loadOrder = ["ground", "rim", "exterior", "shared", "neighborhood", "surround", "plants"]
 
     var openingStages: [Stage] {
-        Self.loadOrder.compactMap { id in stages.first { $0.id == id } }
+        Self.loadOrder.flatMap { id in stages.filter { $0.id == id } }
     }
 
     static func read(from folder: URL) throws -> Self {
@@ -262,6 +269,14 @@ nonisolated struct Building: Decodable {
         let floorIDs = Set((building.floors ?? []).map(\.id))
         var locationIDs = Set<String>()
         for location in building.locations ?? [] {
+            switch location.projection ?? "perspective" {
+            case "orthographic":
+                guard let span = location.span, span > 0, span.isFinite, location.verticalFOV == nil,
+                      location.navigation != .look else { throw PackageIssue("Invalid orthographic view.") }
+            case "perspective":
+                guard location.span == nil else { throw PackageIssue("Unexpected orthographic span.") }
+            default: throw PackageIssue("Unknown camera projection.")
+            }
             let ray = location.eye - location.target
             guard !location.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   !location.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -272,7 +287,27 @@ nonisolated struct Building: Decodable {
                   simd_length(SIMD2(ray.x, ray.z)) > 0.001 * simd_length(ray)
             else { throw PackageIssue("Invalid saved camera location.") }
         }
+        let order = Self.loadOrder + ["interior"]
+        var kinds = [String: String]()
+        for item in building.stages {
+            guard kinds.updateValue(item.id, forKey: item.resourceID) == nil,
+                  item.file == "geometry/\(item.resourceID).glb",
+                  item.bounds.count == 2, item.bounds.allSatisfy({ $0.count == 3 && $0.allSatisfy(\.isFinite) }),
+                  zip(item.bounds[0], item.bounds[1]).allSatisfy({ $0 <= $1 })
+            else { throw PackageIssue("Invalid resource identity or bounds.") }
+        }
+        let outer = building.stages.first { $0.id == "exterior" }?.resourceID
         for stage in building.stages {
+            guard let rank = order.firstIndex(of: stage.id),
+                  stage.requires.allSatisfy({ key in
+                      guard let kind = kinds[key], let dependency = order.firstIndex(of: kind) else { return false }
+                      return dependency < rank
+                  }),
+                  stage.id != "rim" || stage.requires.contains(where: { kinds[$0] == "ground" }),
+                  stage.replaces == (stage.id == "interior" ? outer : nil),
+                  !["interior", "exterior"].contains(stage.id) || !seen.contains(stage.id)
+            else { throw PackageIssue("Invalid dependency or shell replacement.") }
+            seen.insert(stage.id)
             if let groups = stage.isoBlockers {
                 var nodes = Set<Int>()
                 guard ["plants", "neighborhood"].contains(stage.id), !groups.isEmpty,
@@ -288,6 +323,11 @@ nonisolated struct Building: Decodable {
             }
             var mapped = Set<Int>()
             for object in stage.objects ?? [] {
+                if stage.isBuilding {
+                    guard object.section == (object.visibleOn == nil ? "slice" : "whole") else {
+                        throw PackageIssue("Invalid building section rule.")
+                    }
+                } else if object.section != nil { throw PackageIssue("Site geometry cannot be sectioned.") }
                 if let seasons = object.seasons, seasons.isEmpty || Set(seasons).count != seasons.count {
                     throw PackageIssue("Invalid seasonal membership.")
                 }
@@ -310,7 +350,7 @@ nonisolated struct Building: Decodable {
                 }
             }
             guard Self.loadOrder.contains(stage.id) || stage.id == "interior",
-                  seen.insert(stage.id).inserted, stage.file.hasPrefix("geometry/"),
+                  stage.file.hasPrefix("geometry/"),
                   stage.meshNodes > 0, stage.sha256.utf8.count == 64,
                   stage.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
             else { throw PackageIssue("Invalid or duplicate building stage.") }

@@ -124,11 +124,11 @@ import simd
     private func updateTerrain() {
         let cut = selectedFloor?.cutY != nil
         site.isVisible = framing.mode == .iso || (!cut && !framing.mode.flat)
-        for (id, stage) in siteStages {
+        for stage in siteStages.values {
             // Only the default edge is a loading placeholder. Authored rules
             // are literal; the viewer never infers a footprint or floor list.
-            if id == "rim", stage.info.visibleOn == nil {
-                stage.node.isVisible = siteStages["surround"]?.info.includes(selectedFloor) != true
+            if stage.info.id == "rim", stage.info.visibleOn == nil {
+                stage.node.isVisible = !siteStages.values.contains { $0.info.id == "surround" && $0.info.includes(selectedFloor) }
             } else {
                 stage.node.isVisible = stage.info.includes(selectedFloor)
             }
@@ -450,7 +450,7 @@ import simd
             if stage != "interior" || selectedFloor?.cutY != nil {
                 storage.publish(try storage.prepare(edits, floor: selectedFloor, season: sunlight.mode.season))
             }
-            contents[stage] = storage
+            contents[info.resourceID] = storage
             if info.isoBlockers != nil {
                 collectBlockers(on: selectedFloor)
                 refreshCutaway()
@@ -467,7 +467,7 @@ import simd
             if stage == "exterior" { exterior = node }
             if stage == "interior" { interior = node }
             updateSkin()
-            if contents[stage] == nil {
+            if contents[info.resourceID] == nil {
                 fallback.addChild(node)
                 if let y = selectedFloor?.cutY { section.apply(cutY: y, to: fallback) }
             } else {
@@ -475,7 +475,7 @@ import simd
             }
         } else {
             site.addChild(node)
-            siteStages[stage] = (info, node)
+            siteStages[info.resourceID] = (info, node)
             updateTerrain()
         }
         invalidate()

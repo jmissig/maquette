@@ -4,7 +4,7 @@ import Observation
 private extension OrbitCamera {
     mutating func visit(_ location: Building.Location) {
         visit(eye: location.eye, target: location.target, verticalFOV: location.verticalFOV ?? 60,
-              lookInPlace: location.navigation == .look)
+              lookInPlace: location.navigation == .look, span: location.span)
     }
 }
 
@@ -289,7 +289,9 @@ private extension OrbitCamera {
         let start = ContinuousClock.now
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        status = await BuildingLoader.availability(at: url)
         let source = try await BuildingLoader.manifest(at: url, opening: true)
+        status = "Preparing model…"
         let manifest = source.model
         revision = source.revision
         try await waitForWindow()
@@ -350,7 +352,7 @@ private extension OrbitCamera {
                 }
                 scene = model
             }
-            if stage.id == lastBuilding?.id {
+            if stage.resourceID == lastBuilding?.resourceID {
                 deferredInterior = manifest.stages.first { $0.id == "interior" }
                 buildingReady = true
                 if let pendingFloor { requestFloor(pendingFloor) }

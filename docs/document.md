@@ -53,7 +53,7 @@ IDs match [a-z][a-z0-9-]{0,63}. Bind each GLB once. bounds are finite ordered
 world-space corners enclosing the default placements. Dependencies are IDs, never
 filenames; no cycles or absent references. Roles describe function, not identity:
 grade, edge, outerShell, structure, context, terrain, vegetation, cutShell.
-At least structure or outerShell is required. Cut shells load on first section;
+At least structure or outerShell is required. Support multiple resources per role except for one optional pair of shells. Cut shells load on first section;
 replaces names an outer shell when present. Keep the original until replacement
 is ready. An edge requires grade. Dependencies must point to earlier roles in the list. Opening resources cannot depend on cut shells.
 The viewer schedules the available roles; array order is not a render command.
@@ -68,7 +68,7 @@ Intersect resource and object floor lists. Anonymous site filters {node,floors} 
 Cutaway and layer exclusions still apply; no rule revives excluded objects.
 Keep the existing true-bearing, choices, navigation and cutaway math. Named
 views default to perspective; an orthographic view uses projection "orthographic"
-and a positive span in metres, not verticalFOV.
+and a positive span in metres, not verticalFOV. Orthographic navigation is orbit, never fixed-eye.
 
 ## Acceptance
 

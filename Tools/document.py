@@ -82,7 +82,7 @@ def validate_frame(model):
         if loc.get('projection', 'perspective') == 'perspective':
             need('span' not in loc and 1 <= loc.get('verticalFOV', 60) <= 170, 'perspective')
         else:
-            need(loc['projection']=='orthographic' and 0 < loc['span'] < math.inf and 'verticalFOV' not in loc, 'orthographic')
+            need(loc.get('navigation') != 'look' and loc['projection']=='orthographic' and 0 < loc['span'] < math.inf and 'verticalFOV' not in loc, 'orthographic')
 
 
 def validate(path):
@@ -115,12 +115,17 @@ def validate(path):
         floor_ids = {f['id'] for f in model.get('floors', [])}
         bindings = {s['id']: s['role'] for s in model['geometry']}
         need(len(bindings) == len(model['geometry']) and {'structure','outerShell'} & set(bindings.values()), 'geometry')
+        for role in ('cutShell','outerShell'):
+            need(list(bindings.values()).count(role) <= 1, 'multiple shells')
+        outer = next((k for k,v in bindings.items() if v=='outerShell'), None)
         order = list(roles.values())
         for s in model['geometry']:
             role = s['role']
             deps = [bindings[d] for d in s['requires']]
             need(role in order and all(order.index(d) < order.index(role) for d in deps), 'dependency')
             need(role != 'edge' or 'grade' in deps, 'edge')
+            if role == 'cutShell':
+                need(s.get('replaces') == outer, 'replacement target')
             if 'replaces' in s:
                 need(role == 'cutShell' and bindings[s['replaces']] == 'outerShell', 'replacement')
             for obj in [s]+s.get('objects', []):

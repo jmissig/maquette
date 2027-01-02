@@ -20,6 +20,13 @@ nonisolated enum BuildingLoader {
         return try result.get()
     }
 
+    @concurrent static func availability(at url: URL) async -> LocalizedStringResource {
+        let values = try? url.resourceValues(forKeys: [.ubiquitousItemIsDownloadingKey, .ubiquitousItemDownloadingStatusKey])
+        if values?.ubiquitousItemIsDownloading == true { return "Downloading from iCloud…" }
+        if let state = values?.ubiquitousItemDownloadingStatus, state != .current { return "Waiting for iCloud…" }
+        return "Verifying model…"
+    }
+
     @concurrent static func manifest(at url: URL, opening: Bool = false) async throws -> (model: Building, revision: Data) {
         guard url.isFileURL, url.pathExtension.lowercased() == "maquette" else {
             throw PackageIssue("Choose a .maquette document.")

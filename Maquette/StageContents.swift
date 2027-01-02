@@ -49,7 +49,7 @@ final class StageContents {
         var placements: [Int: Placement] = [:]
         for item in model.blendedInstances + model.opaqueInstances {
             let index = item.nodeIndex
-            placements[index] = Placement(stage: stage.id, node: index, object: tags[index])
+            placements[index] = Placement(stage: stage.resourceID, node: index, object: tags[index])
             let primitive = item.primitive
             guard meshes[primitive.key] == nil else { continue }
             // SceneSprockets 21adc347 bounds and graph packing expect zero
@@ -64,7 +64,7 @@ final class StageContents {
         for (index, members) in (stage.isoBlockers ?? []).enumerated() {
             for member in members {
                 guard placements[member] != nil else { throw PackageIssue("Missing Iso scenery placement.") }
-                groups[member] = "iso-site:\(stage.id):\(index)"
+                groups[member] = "iso-site:\(stage.resourceID):\(index)"
             }
         }
         siteGroups = groups

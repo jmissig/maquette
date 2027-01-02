@@ -46,6 +46,7 @@ nonisolated struct OrbitCamera {
     private let isoOpening: simd_float4x4
     private var isoDepth: Float
     private var locationDepth: Float?
+    private var namedSpan: Float?
     private var fixedEye: SIMD3<Float>?
     var looksInPlace: Bool { mode.hasDepth && fixedEye != nil }
 
@@ -122,10 +123,11 @@ nonisolated struct OrbitCamera {
 
     /// Package coordinates are in world metres. Keep the eye fixed across viewport changes.
     mutating func visit(eye: SIMD3<Float>, target point: SIMD3<Float>, verticalFOV: Float,
-                        lookInPlace: Bool = false) {
+                        lookInPlace: Bool = false, span: Float? = nil) {
         let back = eye - point
         let base = isoOpening.columns.2
-        mode = .perspective
+        namedSpan = span
+        mode = span == nil ? .perspective : .iso
         yaw = atan2(back.x, back.z) - atan2(base.x, base.z)
         tilt = atan2(back.y, hypot(back.x, back.z)) - .pi / 6
         zoom = 1
@@ -210,7 +212,7 @@ nonisolated struct OrbitCamera {
             verticalFOV = fov
         }
         yaw = pose.yaw.remainder(dividingBy: 2 * .pi)
-        tilt = mode.hasDepth ? min(pitchRange.upperBound, max(pitchRange.lowerBound, pose.tilt)) : 0
+        tilt = mode.hasDepth || namedSpan != nil ? min(pitchRange.upperBound, max(pitchRange.lowerBound, pose.tilt)) : 0
         let range = zoomRange(in: .zero)
         zoom = min(range.upperBound, max(range.lowerBound, pose.zoom))
         // The first preview only knows the terrain pivot. Start refinement
@@ -272,6 +274,7 @@ nonisolated struct OrbitCamera {
     }
 
     func halfHeight(in size: CGSize) -> Float {
+        if mode == .iso, let namedSpan { return namedSpan / (2 * zoom) }
         if mode.hasDepth, let locationDepth {
             return locationDepth * tan(verticalFOV * .pi / 360) / zoom
         }
