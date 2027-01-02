@@ -6,7 +6,7 @@ import struct
 import tempfile
 import unittest
 import zipfile
-from document import validate
+from document import validate, write
 from verify_conversion import compare
 
 
@@ -50,7 +50,9 @@ class Documents(unittest.TestCase):
 
     def test_conversion(self):
         self.emit()
-        compare(self.root,self.file)
+        output = self.root/'Converted.maquette'
+        write(self.root, output, self.model['documentID'], 'Fixture')
+        compare(self.root, output)
 
     def test_bad_digest(self):
         self.emit(bad=True)

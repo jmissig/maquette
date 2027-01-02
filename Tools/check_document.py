@@ -19,14 +19,14 @@ def check(app, fixture):
                     data = data[:-1]+bytes([data[-1]^1])
                 dst.writestr(name,data)
         for model, success in ((fixture, True),(broken, False)):
-            frame = directory/(model.stem+'.png')
+            frame = directory/('complete.png' if success else 'rejected.png')
             result = subprocess.run([str(app),'--render-stages',str(model),str(frame)],
                                     capture_output=True, text=True, timeout=90)
             log = result.stdout + result.stderr
             first = frame.with_suffix('.first.png')
-            if not first.is_file() or success != (result.returncode == 0) or success != frame.is_file():
+            if not first.is_file() or result.returncode != (0 if success else 1) or success != frame.is_file():
                 raise RuntimeError(log)
-            if not success and 'shared.glb' not in log:
+            if not success and 'geometry/shared.glb changed or is incomplete. Reopen the model.' not in log:
                 raise RuntimeError('Failure did not identify the damaged entry: '+log)
         print('Verified early display, full render and late checksum rejection.')
 
