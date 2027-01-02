@@ -1,6 +1,6 @@
-# Maquette package format v1
+# Maquette authoring vocabulary (v1 intermediate only)
 
-A `.maquette` document is a directory containing `manifest.json`, one or more
+The export staging tree is a directory containing `manifest.json`, one or more
 self-contained GLB files and optionally `skybox.png`. All are regular files
 at the root, not symlinks. Read the manifest first; verify each payload against
 it before loading. The viewer never writes selections or camera changes back.

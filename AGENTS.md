@@ -35,7 +35,7 @@ It is private and gitignored. Keep property identifiers, real document names, so
 locations and private recipes there, not in tracked files or commit messages. Use
 descriptive model roles and synthetic examples in public materials.
 
-For the document contract see the [v1 package reference](docs/package.md).
+For the document contract see the [v2 document reference](docs/document.md).
 For building exports and verification, follow the [export skill](skills/export-maquette/SKILL.md) and [export recipe](docs/export.md).
 
 Pocket Maquette owns the `.maquette` package. Design it for visual quality, performance and interaction first. Prefer portable components where they fit; existing exports do not dictate the schema.
