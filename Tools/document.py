@@ -67,6 +67,24 @@ def bounds(glb):
     return [lo, hi]
 
 
+def validate_frame(model):
+    frame, opening = model['frame'], model['opening']
+    need(frame['origin'] == [0,0,0] and all(-360 <= frame[k] <= 360 for k in ('north','frontYaw')), 'frame')
+    need(all(0 < opening[k] < math.inf for k in ('width','height')), 'opening size')
+    m = opening['cameraToWorld']
+    need(len(m) == 4 and m[3] == [0,0,0,1] and all(len(r)==4 and all(map(math.isfinite,r)) for r in m), 'matrix')
+    for i in range(3):
+        for j in range(3):
+            need(abs(sum(m[i][k]*m[j][k] for k in range(3)) - (i==j)) < .001, 'axes')
+    need(abs(sum(m[0][i]*(m[1][(i+1)%3]*m[2][(i+2)%3]-m[2][(i+1)%3]*m[1][(i+2)%3])
+                 for i in range(3))-1) < .001, 'handedness')
+    for loc in model.get('locations', []):
+        if loc.get('projection', 'perspective') == 'perspective':
+            need('span' not in loc and 1 <= loc.get('verticalFOV', 60) <= 170, 'perspective')
+        else:
+            need(loc['projection']=='orthographic' and 0 < loc['span'] < math.inf and 'verticalFOV' not in loc, 'orthographic')
+
+
 def validate(path):
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
@@ -85,6 +103,9 @@ def validate(path):
         need(index['revision'] == digest(raw), 'revision')
         for k in ('documentID', 'frame', 'opening'):
             need(index[k] == model[k], k)
+        validate_frame(model)
+        checks = runpy.run_path(str(Path(__file__).with_name('check.py')))
+        parts = set()
         expected = {'model.json': index['revision']}
         if 'preview' in model:
             expected['preview.jpg'] = model['preview']
@@ -110,7 +131,26 @@ def validate(path):
                     need(obj['section'] == ('whole' if 'floors' in obj else 'slice'), 'section')
             name = 'geometry/'+s['id']+'.glb'
             expected[name] = s['sha256']
-            need(bounds(z.read(name)) == s['bounds'], 'bounds')
+            data = z.read(name)
+            magic, version, length, n, kind = struct.unpack_from('<4sIII4s', data)
+            need((magic,version,length,kind)==(b'glTF',2,len(data),b'JSON'), 'GLB')
+            doc = json.loads(data[20:20+n])
+            need(not any('uri' in item for k in ('buffers','images') for item in doc.get(k,[])), 'external URI')
+            need(sum('mesh' in node for node in doc['nodes']) == s['meshNodes'] > 0, 'mesh count')
+            records = [dict(o) for o in s.get('objects', [])]
+            for obj in records:
+                obj.pop('section', None)
+                if 'floors' in obj:
+                    obj['visibleOn'] = obj.pop('floors')
+            if records:
+                checks['check_static'](doc, records)
+                checks['check_objects'](dict(id=next(k for k,v in roles.items() if v==role), objects=records),
+                                        doc['nodes'], floor_ids, parts)
+            actual = bounds(data)
+            low, high = s['bounds']
+            need(len(low)==len(high)==3 and all(math.isfinite(x) for x in low+high)
+                 and all(low[i]<=high[i] and low[i]<=actual[0][i]+1e-5 and high[i]>=actual[1][i]-1e-5
+                         for i in range(3)), 'bounds')
         need(set(expected) == set(inventory), 'unreferenced resource')
         for name, sha in expected.items():
             entry = inventory[name]
