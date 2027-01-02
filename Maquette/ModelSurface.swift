@@ -155,7 +155,7 @@ struct ModelSurface: View {
         .onKeyPress(phases: .all) { press in
             let key = press.key.character.lowercased()
             guard scene.framing.mode == .perspective, key.count == 1, let letter = key.first,
-                  "wasd".contains(letter) else { return .ignored }
+                  "wasdqe".contains(letter) else { return .ignored }
             // Always accept releases, even if a modifier changed while the key was down.
             if press.phase != .up, !press.modifiers.isDisjoint(with: [.command, .control, .option]) {
                 return .ignored

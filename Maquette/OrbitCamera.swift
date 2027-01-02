@@ -306,13 +306,14 @@ nonisolated struct OrbitCamera {
         if let fixedEye { self.fixedEye = fixedEye + delta }
     }
 
-    /// Camera-relative right and forward on the ground plane, independent of pitch and zoom.
-    mutating func walk(_ direction: SIMD2<Float>, metres: Float) {
-        guard mode == .perspective, direction != .zero, metres.isFinite, metres > 0 else { return }
-        let step = simd_normalize(direction) * metres
+    /// Level right/forward and world up share one speed, independent of pitch and zoom.
+    mutating func walk(_ direction: SIMD2<Float>, up: Float = 0, metres: Float) {
+        let axes = SIMD3(direction, up)
+        guard mode == .perspective, axes != .zero, metres.isFinite, metres > 0 else { return }
+        let step = simd_normalize(axes) * metres
         let right = matrix.columns.0.xyz
         let forward = simd_cross(SIMD3<Float>(0, 1, 0), right)
-        translate(by: right * step.x + forward * step.y)
+        translate(by: right * step.x + forward * step.y + SIMD3(0, step.z, 0))
     }
 
     mutating func drag(_ delta: CGSize, in size: CGSize) {

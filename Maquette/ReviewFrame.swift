@@ -190,6 +190,18 @@ enum ReviewFrame {
               scene.framing.target == end, scene.demand.walk == nil else {
             throw PackageIssue("Strafe or key release failed.")
         }
+        try send(.keyDown, "e", 14)
+        try await Task.sleep(for: .milliseconds(200))
+        let raised = scene.framing.target
+        guard raised.y > end.y + 0.01 else { throw PackageIssue("E did not raise the camera.") }
+        try send(.keyDown, "q", 12)
+        guard scene.demand.walk == nil else { throw PackageIssue("Q and E did not cancel.") }
+        try send(.keyUp, "e", 14)
+        try await Task.sleep(for: .milliseconds(200))
+        try send(.keyUp, "q", 12)
+        guard scene.framing.target.y < raised.y - 0.01, scene.demand.walk == nil else {
+            throw PackageIssue("Q did not lower the camera or stop on release.")
+        }
         try send(.keyDown, "s", 1)
         guard scene.demand.walk != nil else { throw PackageIssue("S did not start walking.") }
         session.changeMode(.iso)

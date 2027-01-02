@@ -59,6 +59,14 @@ struct CameraChecks {
             let before = camera.viewMatrix(in: size)
             camera.walk([1, 1], metres: 2)
             let after = camera.viewMatrix(in: size)
+            var vertical = camera
+            vertical.walk(.zero, up: 1, metres: 2)
+            let raised = vertical.viewMatrix(in: size)
+            precondition(simd_distance(raised.columns.3 - after.columns.3, [0, 2, 0, 0]) < 0.0001)
+            precondition(raised.columns.2 == after.columns.2)
+            vertical.walk([1, 1], up: -1, metres: 2)
+            let descent = vertical.viewMatrix(in: size).columns.3 - raised.columns.3
+            precondition(simd_distance(descent, SIMD4<Float>(-1, -1, -1, 0) * (2 / sqrt(3))) < 0.0001)
             let diagonal = SIMD4<Float>(-1, 0, -1, 0) * sqrt(2)
             precondition(simd_distance(after.columns.3 - before.columns.3, diagonal) < 0.0001)
             precondition(after.columns.2 == before.columns.2 && camera.zoom == 2)

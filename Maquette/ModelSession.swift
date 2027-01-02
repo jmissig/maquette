@@ -132,13 +132,14 @@ private extension OrbitCamera {
         }
         func held(_ key: Character) -> Float { movementKeys.contains(key) ? 1 : 0 }
         let direction = SIMD2(held("d") - held("a"), held("w") - held("s"))
-        guard direction != .zero else {
+        let up = held("e") - held("q")
+        guard direction != .zero || up != 0 else {
             scene.demand.walk = nil
             return
         }
         // Follow the live heading while dragging. Bound the first frame after an idle display.
         scene.demand.walk = { [weak scene] delta in
-            scene?.framing.walk(direction, metres: 2 * min(delta, 0.05))
+            scene?.framing.walk(direction, up: up, metres: 2 * min(delta, 0.05))
         }
         scene.demand.invalidate()
     }
